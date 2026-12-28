@@ -60,3 +60,9 @@ Also reviewed the fleet, driver, maintenance, fuel, expenses, dashboard, reports
 ## Hosted rollout boundary
 
 The Git history references a Vercel deployment. Before merging this branch into a deployment branch, confirm which environment it updates, create a fresh random signing secret, and complete the [existing database migration procedure](../README.md#existing-databases). The old application allowed dispatch races, so review existing dispatched trips for duplicate vehicle or driver assignments and reconcile those records before rollout. The new transaction prevents duplicate reservations through the application going forward. It does not retroactively repair records already written by the old version.
+
+## Sign-in and recovery follow-up
+
+Sign-in now uses email and password. The API ignores any role from the request and grants the role stored on the account. Sign-in, reset, and invitation screens share a compact layout with visible labels, password controls, and messages that distinguish bad credentials from a service outage. Chrome verified the routes and their failure states at desktop and phone widths. The full local check passed 15 tests.
+
+A database created before the session migration can connect successfully and still fail sign-in. The server needs the `User.sessionVersion` column to invalidate sessions after password resets. Restarting the database does not add the column. Apply the existing migrations using the [existing database setup instructions](../README.md#existing-databases) before using this build with that database.

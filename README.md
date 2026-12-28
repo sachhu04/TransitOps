@@ -20,7 +20,7 @@ npx prisma migrate deploy
 
 Before applying the migrations, put the generated value in `JWT_SECRET` and set `DATABASE_URL` and `DIRECT_URL` in `.env` to your local database. The example credentials are placeholders. On a hosted database, use a direct connection for migrations and the runtime connection recommended by your provider.
 
-To explore the example fleet, set `TRANSITOPS_DEMO_PASSWORD` to a password of at least 12 characters, then run `npm run seed` once on the empty local database. Sign in as `admin@transitops.in` with the Administrator role and your chosen password. The demo also creates manager, dispatcher, safety, and finance accounts at `@transitops.in` with the same password. For an unseeded installation, supply `TRANSITOPS_ADMIN_EMAIL` and `TRANSITOPS_ADMIN_PASSWORD` in your shell or local `.env` and run `npm run admin:create` against the intended database. The command does not change an existing account.
+To explore the example fleet, set `TRANSITOPS_DEMO_PASSWORD` to a password of at least 12 characters, then run `npm run seed` once on the empty local database. Sign in as `admin@transitops.in` with your chosen password. TransitOps loads the account’s assigned role after sign-in. The demo also creates manager, dispatcher, safety, and finance accounts at `@transitops.in` with the same password. For an unseeded installation, supply `TRANSITOPS_ADMIN_EMAIL` and `TRANSITOPS_ADMIN_PASSWORD` in your shell or local `.env` and run `npm run admin:create` against the intended database. The command does not change an existing account.
 
 Run `npm run dev` and open <http://localhost:3000>. Invitations and password reset emails need the EmailJS entries in `.env.example`. The EmailJS template expects `to_email`, `subject`, and `message`. Set `NEXT_PUBLIC_APP_URL` to the HTTPS deployment origin when hosting the app.
 
@@ -69,6 +69,6 @@ npm run build
 
 ## Screenshots
 
-[Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
+[Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Desktop sign-in](docs/screenshots/login-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
 
 See the [engineering audit and verification report](docs/engineering-audit.md) for decisions, validation, and known gaps.
