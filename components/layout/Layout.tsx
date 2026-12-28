@@ -11,7 +11,17 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useRouter();
 
   useEffect(() => {
-    if (!window.location.hash) content.current?.scrollTo(0, 0);
+    const main = content.current;
+    if (!main) return;
+
+    // Authenticated content may mount after the browser first looks for the fragment.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target && target !== main && main.contains(target)) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior: 'instant', block: 'start' });
+    } else {
+      main.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -54,9 +64,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           ref={content}
           id="main-content"
           tabIndex={-1}
-          className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 lg:p-6"
+          className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 lg:p-6 motion-safe:scroll-smooth"
         >
-          <div className="mx-auto max-w-7xl">{children}</div>
+          <div key={pathname} className="mx-auto max-w-7xl motion-safe:animate-page-enter">
+            {children}
+          </div>
         </main>
       </div>
     </div>

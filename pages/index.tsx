@@ -84,9 +84,14 @@ export default function Home() {
               Plan trips, see which vehicles are available, and keep maintenance and operating costs
               in one workspace.
             </p>
-            <Link href="/login" className={buttonVariants({ className: 'mt-6 h-11 gap-2 px-4' })}>
-              Sign in to TransitOps <ArrowRight aria-hidden="true" />
-            </Link>
+            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Link href="/login" className={buttonVariants({ className: 'h-11 gap-2 px-4' })}>
+                Sign in to TransitOps <ArrowRight aria-hidden="true" />
+              </Link>
+              <a href="#capabilities" className={`py-2 sm:hidden ${textLink}`}>
+                View capabilities
+              </a>
+            </div>
             <p className="mt-3 text-sm text-muted-foreground">Workspace access is by invitation.</p>
           </div>
           <figure className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -118,8 +123,9 @@ export default function Home() {
 
         <section
           id="capabilities"
+          tabIndex={-1}
           aria-labelledby="capabilities-title"
-          className="border-y border-border bg-card"
+          className="scroll-mt-4 border-y border-border bg-card"
         >
           <div className="mx-auto max-w-7xl px-4 py-10 sm:px-8 sm:py-12">
             <h2 id="capabilities-title" className="text-2xl font-semibold tracking-tight">

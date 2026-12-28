@@ -31,6 +31,7 @@ export function RecentTrips({ canDispatch }: { canDispatch: boolean }) {
         <Link
           className={buttonVariants({ size: 'sm', variant: 'outline', className: 'h-9' })}
           href="/trips#trip-board"
+          scroll={false}
         >
           View trip board <ArrowRight aria-hidden="true" />
         </Link>
@@ -47,7 +48,11 @@ export function RecentTrips({ canDispatch }: { canDispatch: boolean }) {
         <div className="space-y-3 p-5">
           <p className="text-sm text-muted-foreground">No trips have been recorded yet.</p>
           {canDispatch && (
-            <Link href="/trips#dispatch" className={buttonVariants({ variant: 'outline' })}>
+            <Link
+              href="/trips#dispatch"
+              scroll={false}
+              className={buttonVariants({ variant: 'outline' })}
+            >
               Dispatch the first trip
             </Link>
           )}

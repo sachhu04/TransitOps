@@ -148,7 +148,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-5 motion-safe:animate-page-enter">
+    <div className="space-y-5">
       <Head>
         <title>Dashboard | TransitOps</title>
       </Head>
@@ -176,7 +176,11 @@ export default function Dashboard() {
             </DropdownMenuContent>
           </DropdownMenu>
           {canDispatch && (
-            <Link href="/trips#dispatch" className={buttonVariants({ className: 'h-10' })}>
+            <Link
+              href="/trips#dispatch"
+              scroll={false}
+              className={buttonVariants({ className: 'h-10' })}
+            >
               <Plus aria-hidden="true" /> New dispatch
             </Link>
           )}

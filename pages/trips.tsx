@@ -28,7 +28,6 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
 import { TripBoard, type BoardTrip, type TripAction } from '@/components/trips/TripBoard';
-import Link from 'next/link';
 
 const tripSchema = z
   .object({
@@ -210,9 +209,9 @@ export default function Trips() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canCreate && (
-              <Link href="#dispatch" className={buttonVariants({ className: 'h-9' })}>
+              <a href="#dispatch" className={buttonVariants({ className: 'h-9' })}>
                 New dispatch
-              </Link>
+              </a>
             )}
             <Button
               variant="outline"
@@ -240,9 +239,17 @@ export default function Trips() {
             updatingTripId={updatingTripId}
           />
           {canCreate && (
-            <Card id="dispatch" className="min-w-0 scroll-mt-4">
+            <Card
+              id="dispatch"
+              role="region"
+              aria-labelledby="dispatch-heading"
+              tabIndex={-1}
+              className="min-w-0 scroll-mt-4"
+            >
               <CardHeader className="bg-muted/30 border-b border-border pb-4">
-                <CardTitle>Create New Trip</CardTitle>
+                <CardTitle>
+                  <h2 id="dispatch-heading">Create New Trip</h2>
+                </CardTitle>
                 <CardDescription>
                   Enter a route and choose an available vehicle and driver. Times use your device’s
                   time zone.

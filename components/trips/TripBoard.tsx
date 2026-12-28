@@ -57,6 +57,7 @@ export function TripBoard({
   return (
     <section
       id="trip-board"
+      tabIndex={-1}
       aria-labelledby="trip-board-heading"
       className="min-w-0 scroll-mt-4 rounded-xl border bg-card"
     >
