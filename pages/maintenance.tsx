@@ -1,3 +1,5 @@
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
 import React from 'react';
 import Head from 'next/head';
 import { Wrench, CheckCircle2, Clock, Check, ChevronsUpDown, Download } from 'lucide-react';
@@ -28,34 +30,18 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
-
 export default function Maintenance() {
   // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetcher);
+  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetchJson);
   const {
     data: logsData,
     mutate: mutateLogs,
     isLoading: logsLoading,
-  } = useSWR('/api/maintenance', fetcher);
+  } = useSWR('/api/maintenance', fetchJson);
   const vehicles = Array.isArray(vehiclesData) ? vehiclesData : [];
   const logs = Array.isArray(logsData) ? logsData : [];
 
-  const [user, setUser] = React.useState<{ name: string; role: string } | null>(null);
-
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {}
-    }
-  }, []);
+  const user = useSessionUser();
 
   const [vehicleOpen, setVehicleOpen] = React.useState(false);
   const [selectedVehicle, setSelectedVehicle] = React.useState<string>('');
@@ -78,7 +64,6 @@ export default function Maintenance() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({
           vehicleId: selectedVehicle,
@@ -117,7 +102,6 @@ export default function Maintenance() {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ status: newStatus }),
       });

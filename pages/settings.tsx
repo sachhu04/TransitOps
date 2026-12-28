@@ -1,4 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
+import type { SessionUser } from '@/lib/auth';
+import useSWR from 'swr';
 import Head from 'next/head';
 import { Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,43 +22,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator';
 
 export default function Settings() {
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [teamUsers, setTeamUsers] = useState<any[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [invitations, setInvitations] = useState<any[]>([]);
-
-  const fetchUsers = async () => {
-    try {
-      const res = await fetch('/api/users', {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setTeamUsers(data.users || []);
-        setInvitations(data.invitations || []);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        const parsed = JSON.parse(storedUser);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(parsed);
-        if (parsed.role === 'ADMIN') {
-          fetchUsers();
-        }
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {
-        console.error('Failed to parse user from local storage');
-      }
-    }
-  }, []);
+  const user = useSessionUser();
+  const {
+    data: team,
+    mutate: fetchUsers,
+    error: teamError,
+    isLoading: teamLoading,
+  } = useSWR<{
+    users: SessionUser[];
+    invitations: (SessionUser & { expiresAt: string })[];
+  }>(user.role === 'ADMIN' ? '/api/users' : null, fetchJson);
+  const teamUsers = team?.users ?? [];
+  const invitations = team?.invitations ?? [];
 
   const bentoCardStyle =
     'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
@@ -209,7 +187,6 @@ export default function Settings() {
                           method: 'POST',
                           headers: {
                             'Content-Type': 'application/json',
-                            Authorization: `Bearer ${localStorage.getItem('token')}`,
                           },
                           body: JSON.stringify({ name, email, role }),
                         });
@@ -280,8 +257,21 @@ export default function Settings() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                      {teamUsers.map((u: any) => (
+                      {teamError && (
+                        <TableRow>
+                          <TableCell colSpan={4} role="alert">
+                            Could not load team members.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {teamLoading && (
+                        <TableRow>
+                          <TableCell colSpan={4} role="status">
+                            Loading team members…
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {teamUsers.map((u) => (
                         <TableRow key={u.id}>
                           <TableCell className="font-medium">{u.name}</TableCell>
                           <TableCell>{u.email}</TableCell>
@@ -297,7 +287,6 @@ export default function Settings() {
                                       method: 'DELETE',
                                       headers: {
                                         'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${localStorage.getItem('token')}`,
                                       },
                                       body: JSON.stringify({ id: u.id }),
                                     });
@@ -344,8 +333,7 @@ export default function Settings() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                        {invitations.map((inv: any) => (
+                        {invitations.map((inv) => (
                           <TableRow key={inv.id}>
                             <TableCell className="font-medium">{inv.name}</TableCell>
                             <TableCell>{inv.email}</TableCell>

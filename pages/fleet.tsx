@@ -1,3 +1,5 @@
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
 import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import {
@@ -20,7 +22,7 @@ import {
   Trash2,
   Download,
 } from 'lucide-react';
-import useSWR, { mutate } from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { exportToPDF } from '@/utils/pdfExport';
 
 import { Button } from '@/components/ui/button';
@@ -93,31 +95,17 @@ export type Vehicle = {
   healthScore: number;
 };
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
-
 export default function Fleet() {
+  const { mutate } = useSWRConfig();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState('');
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
-
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {}
-    }
-  }, []);
+  const user = useSessionUser();
 
   const {
     data: vehicles,
     mutate: mutateVehicles,
     isLoading,
-  } = useSWR<Vehicle[]>('/api/vehicles', fetcher);
+  } = useSWR<Vehicle[]>('/api/vehicles', fetchJson);
 
   const [isVehicleDialogOpen, setIsVehicleDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -170,7 +158,6 @@ export default function Fleet() {
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(formData),
       });
@@ -198,7 +185,6 @@ export default function Fleet() {
     try {
       const res = await fetch(`/api/vehicles/${selectedVehicle.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
 
       if (!res.ok) {
@@ -222,7 +208,6 @@ export default function Fleet() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ status: newStatus }),
       });

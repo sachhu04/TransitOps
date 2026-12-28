@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { toast } from 'sonner';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
@@ -35,25 +36,19 @@ export default function Sidebar({
   setIsMobileMenuOpen?: (v: boolean) => void;
 }) {
   const router = useRouter();
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
+  const user = useSessionUser();
 
-  useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {
-        console.error('Failed to parse user from local storage');
-      }
+  const handleLogout = async () => {
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) throw new Error('Sign out failed');
+      window.location.replace('/login');
+    } catch {
+      toast.error('Could not sign out. Try again.');
     }
-  }, []);
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    router.push('/login');
   };
 
   const initials = user?.name

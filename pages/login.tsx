@@ -84,7 +84,7 @@ export default function Login() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: data.email, password: data.password, role: data.role }),
+        body: JSON.stringify(data),
       });
 
       const result = await res.json();
@@ -95,8 +95,8 @@ export default function Login() {
         return;
       }
 
-      localStorage.setItem('token', result.token);
-      localStorage.setItem('user', JSON.stringify(result.user));
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
 
       toast.success('Login successful', {
         description: 'Welcome back to TransitOps.',

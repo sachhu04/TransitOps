@@ -1,121 +1,81 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { generateToken, verifyToken, requireAuth, requireRoles } from '@/lib/auth';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { generateToken, requireAuth, verifyToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import logout from '@/pages/api/auth/logout';
 
-describe('Auth Utilities', () => {
-  const mockPayload = { id: 'user-1', email: 'test@example.com', role: 'ADMIN' };
-  let token: string;
+vi.mock('@/lib/prisma', () => ({
+  prisma: { user: { findFirst: vi.fn() } },
+}));
 
-  beforeEach(() => {
-    token = generateToken(mockPayload);
+const user = { id: 'user-1', name: 'Sam', email: 'sam@example.com', role: 'DISPATCHER' } as const;
+
+function response() {
+  return {
+    setHeader: vi.fn(),
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn(),
+    end: vi.fn(),
+  } as unknown as NextApiResponse;
+}
+
+beforeEach(() => {
+  vi.stubEnv('JWT_SECRET', 'a-test-signing-key-that-is-over-32-bytes');
+  vi.mocked(prisma.user.findFirst).mockReset();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('browser sessions', () => {
+  it('requires a configured signing key', () => {
+    vi.stubEnv('JWT_SECRET', '');
+    expect(() => generateToken(user.id, 60)).toThrow('Configure JWT_SECRET');
   });
 
-  describe('generateToken & verifyToken', () => {
-    it('should generate a valid JWT token', () => {
-      expect(token).toBeDefined();
-      expect(typeof token).toBe('string');
-    });
-
-    it('should correctly verify and decode a valid token', () => {
-      const decoded = verifyToken(token);
-      expect(decoded).not.toBeNull();
-      expect(decoded?.id).toBe(mockPayload.id);
-      expect(decoded?.email).toBe(mockPayload.email);
-      expect(decoded?.role).toBe(mockPayload.role);
-    });
-
-    it('should return null for an invalid token', () => {
-      const decoded = verifyToken('invalid.token.string');
-      expect(decoded).toBeNull();
-    });
-
-    it('should return null for an expired token', () => {
-      // Generate a token that expired instantly
-      const expiredToken = generateToken(mockPayload, '-10s');
-      const decoded = verifyToken(expiredToken);
-      expect(decoded).toBeNull();
-    });
+  it('accepts a signed session and rejects expired or invalid values', () => {
+    expect(verifyToken(generateToken(user.id, 60))).toBe(user.id);
+    expect(verifyToken(generateToken(user.id, -10))).toBeNull();
+    expect(verifyToken('invalid')).toBeNull();
   });
 
-  describe('requireAuth', () => {
-    it('should return 401 if no token is provided', async () => {
-      const req = { cookies: {}, headers: {} } as unknown as NextApiRequest;
-      const res = {
-        status: vi.fn().mockReturnThis(),
-        json: vi.fn(),
-      } as unknown as NextApiResponse;
-      const handler = vi.fn();
-
-      const wrappedHandler = requireAuth(handler);
-      await wrappedHandler(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(401);
-      expect(res.json).toHaveBeenCalledWith({ message: 'Unauthorized: No token provided' });
-      expect(handler).not.toHaveBeenCalled();
-    });
-
-    it('should extract token from Bearer header and call handler if valid', async () => {
-      const req = {
-        cookies: {},
-        headers: { authorization: `Bearer ${token}` },
-      } as unknown as NextApiRequest;
-      const res = {} as NextApiResponse;
-      const handler = vi.fn();
-
-      const wrappedHandler = requireAuth(handler);
-      await wrappedHandler(req, res);
-
-      expect(handler).toHaveBeenCalled();
-      const calledArgs = handler.mock.calls[0];
-      expect(calledArgs[0]).toBe(req);
-      expect(calledArgs[1]).toBe(res);
-      expect(calledArgs[2].id).toBe(mockPayload.id);
-    });
-
-    it('should return 401 if token is invalid', async () => {
-      const req = { cookies: { token: 'bad-token' }, headers: {} } as unknown as NextApiRequest;
-      const res = {
-        status: vi.fn().mockReturnThis(),
-        json: vi.fn(),
-      } as unknown as NextApiResponse;
-      const handler = vi.fn();
-
-      const wrappedHandler = requireAuth(handler);
-      await wrappedHandler(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(401);
-      expect(res.json).toHaveBeenCalledWith({ message: 'Unauthorized: Invalid token' });
-      expect(handler).not.toHaveBeenCalled();
-    });
+  it('does not query the database for signed-out browsers', async () => {
+    const res = response();
+    const handler = vi.fn();
+    await requireAuth(handler)({ cookies: {} } as NextApiRequest, res);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
   });
 
-  describe('requireRoles', () => {
-    it('should allow access if user has required role', async () => {
-      const req = { cookies: { token }, headers: {} } as unknown as NextApiRequest;
-      const res = {} as NextApiResponse;
-      const handler = vi.fn();
+  it('passes the current database role to the route and excludes archived accounts', async () => {
+    vi.mocked(prisma.user.findFirst)
+      .mockResolvedValueOnce(user as Awaited<ReturnType<typeof prisma.user.findFirst>>)
+      .mockResolvedValueOnce(null);
+    const req = { cookies: { token: generateToken(user.id, 60) } } as unknown as NextApiRequest;
+    const res = response();
+    const handler = vi.fn();
 
-      const wrappedHandler = requireRoles(['ADMIN', 'MANAGER'], handler);
-      await wrappedHandler(req, res);
-
-      expect(handler).toHaveBeenCalled();
+    await requireAuth(handler)(req, res);
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: { id: user.id, isArchived: false },
+      select: { id: true, name: true, email: true, role: true },
     });
+    expect(handler).toHaveBeenCalledWith(req, res, user);
 
-    it('should return 403 if user lacks required role', async () => {
-      // User is ADMIN, but route requires MANAGER
-      const req = { cookies: { token }, headers: {} } as unknown as NextApiRequest;
-      const res = {
-        status: vi.fn().mockReturnThis(),
-        json: vi.fn(),
-      } as unknown as NextApiResponse;
-      const handler = vi.fn();
+    await requireAuth(handler)(req, res);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 
-      const wrappedHandler = requireRoles(['MANAGER'], handler);
-      await wrappedHandler(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(403);
-      expect(res.json).toHaveBeenCalledWith({ message: 'Forbidden: Insufficient permissions' });
-      expect(handler).not.toHaveBeenCalled();
-    });
+  it('expires the same HTTP-only cookie on logout', () => {
+    const res = response();
+    logout(
+      { method: 'POST', headers: { 'content-type': 'application/json' } } as NextApiRequest,
+      res
+    );
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Set-Cookie',
+      expect.stringContaining('token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict')
+    );
+    expect(res.status).toHaveBeenCalledWith(204);
   });
 });

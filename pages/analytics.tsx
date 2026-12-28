@@ -1,3 +1,5 @@
+import type { DashboardMetrics } from '@/lib/operations-types';
+import { fetchJson } from '@/lib/api-client';
 import React from 'react';
 import Head from 'next/head';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -22,14 +24,12 @@ import { Download, TrendingUp, Activity, DollarSign, Percent } from 'lucide-reac
 import useSWR from 'swr';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
-
 export default function Analytics() {
-  const { data: reportsData, isLoading: reportsLoading } = useSWR('/api/reports', fetcher);
-  const { data: dashboard, isLoading: dashLoading } = useSWR('/api/dashboard', fetcher);
+  const { data: reportsData, isLoading: reportsLoading } = useSWR('/api/reports', fetchJson);
+  const { data: dashboard, isLoading: dashLoading } = useSWR<DashboardMetrics>(
+    '/api/dashboard',
+    fetchJson
+  );
 
   const reports = Array.isArray(reportsData) ? reportsData : [];
 

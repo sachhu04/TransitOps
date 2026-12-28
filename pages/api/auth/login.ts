@@ -1,73 +1,48 @@
-import { NextApiRequest, NextApiResponse } from 'next';
-import { prisma } from '../../../lib/prisma';
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { Role } from '@prisma/client';
 import bcrypt from 'bcrypt';
-import { generateToken } from '../../../lib/auth';
+import { z } from 'zod';
+import { generateToken, setSessionCookie } from '../../../lib/auth';
+import { prisma } from '../../../lib/prisma';
+
+const loginSchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(1).max(1024),
+  role: z.enum(Role),
+  rememberMe: z.boolean().optional(),
+});
+const SECONDS_PER_DAY = 86_400;
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
     return res.status(405).json({ message: 'Method Not Allowed' });
+  }
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+    return res.status(415).json({ message: 'Send login details as JSON' });
+  }
+
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ message: 'Enter a valid email, password, and role' });
   }
 
   try {
-    const { email, password, role, rememberMe } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
-
+    const { email, password, role, rememberMe } = parsed.data;
     const user = await prisma.user.findUnique({ where: { email } });
-
-    if (!user) {
+    if (!user?.password || user.isArchived || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
-
-    if (user.isArchived) {
-      return res.status(401).json({ message: 'Account has been deactivated' });
-    }
-
     if (user.role !== role) {
-      return res.status(403).json({ message: 'Selected role does not match assigned role' });
+      return res.status(403).json({ message: 'Selected role does not match your assigned role' });
     }
 
-    if (!user.password) {
-      return res
-        .status(401)
-        .json({ message: 'Account not set up. Please use your invite link to create a password.' });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid credentials' });
-    }
-
-    const expiresIn = rememberMe ? '30d' : '1d';
-    const maxAge = rememberMe ? 2592000 : 86400; // 30 days or 1 day in seconds
-
-    const token = generateToken(
-      {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-      },
-      expiresIn
-    );
-
-    res.setHeader(
-      'Set-Cookie',
-      `token=${token}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Strict`
-    );
-
-    res.status(200).json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-    });
+    const maxAge = (rememberMe ? 30 : 1) * SECONDS_PER_DAY;
+    setSessionCookie(res, generateToken(user.id, maxAge), maxAge);
+    return res.status(200).json({ user: { id: user.id, name: user.name, email, role: user.role } });
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    console.error('Login failed:', error);
+    return res.status(500).json({ message: 'Could not sign in. Try again later.' });
   }
 }

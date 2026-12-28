@@ -1,3 +1,6 @@
+import type { DashboardMetrics, ActivityRecord, ShiftNoteRecord } from '@/lib/operations-types';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
@@ -34,10 +37,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { exportToPDF } from '@/utils/pdfExport';
 import useSWR from 'swr';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
 import {
   AreaChart,
   Area,
@@ -58,18 +57,7 @@ export default function Dashboard() {
   const [status, setStatus] = useState('all');
   // eslint-disable-next-line unused-imports/no-unused-vars
   const [region, setRegion] = useState('all');
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
-
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {}
-    }
-  }, []);
+  const user = useSessionUser();
 
   const canCreateTrip = user?.role === 'ADMIN' || user?.role === 'DISPATCHER';
 
@@ -81,14 +69,20 @@ export default function Dashboard() {
   const queryString = queryParams.toString();
   const dashboardUrl = queryString ? `/api/dashboard?${queryString}` : '/api/dashboard';
 
-  const { data: dashboardData, isLoading: dashLoading } = useSWR(dashboardUrl, fetcher);
-  const { data: tripsData, isLoading: tripsLoading } = useSWR('/api/trips', fetcher);
-  const { data: auditData, isLoading: auditLoading } = useSWR('/api/audit', fetcher);
+  const { data: dashboardData, isLoading: dashLoading } = useSWR<DashboardMetrics>(
+    dashboardUrl,
+    fetchJson
+  );
+  const { data: tripsData, isLoading: tripsLoading } = useSWR('/api/trips', fetchJson);
+  const { data: auditData, isLoading: auditLoading } = useSWR<ActivityRecord[]>(
+    '/api/audit',
+    fetchJson
+  );
   const {
     data: notesData,
     isLoading: notesLoading,
     mutate: mutateNotes,
-  } = useSWR('/api/notes', fetcher);
+  } = useSWR<ShiftNoteRecord[]>('/api/notes', fetchJson);
 
   const [newNote, setNewNote] = useState('');
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
@@ -101,7 +95,6 @@ export default function Dashboard() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ content: newNote }),
       });
@@ -138,7 +131,7 @@ export default function Dashboard() {
     const csvContent =
       'data:text/csv;charset=utf-8,' +
       'Metric,Value\n' +
-      `Active Vehicles,${dashboardData?.activeVehicles + dashboardData?.availableVehicles || 0}\n` +
+      `Active Vehicles,${(dashboardData?.activeVehicles ?? 0) + (dashboardData?.availableVehicles ?? 0) || 0}\n` +
       `Active Trips,${dashboardData?.activeTrips || 0}\n` +
       `Vehicles in Shop,${dashboardData?.maintenanceVehicles || 0}\n`;
     const encodedUri = encodeURI(csvContent);
@@ -395,8 +388,7 @@ export default function Dashboard() {
                           </div>
                         ))
                     ) : notesData && notesData.length > 0 ? (
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      notesData.map((note: any) => (
+                      notesData.map((note) => (
                         <div
                           key={note.id}
                           className="p-3 bg-muted/40 rounded-lg border border-border/40 hover:bg-muted/60 transition-colors"
@@ -539,8 +531,7 @@ export default function Dashboard() {
                           </div>
                         ))
                     ) : auditData && auditData.length > 0 ? (
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      auditData.slice(0, 4).map((log: any) => (
+                      auditData.slice(0, 4).map((log) => (
                         <div key={log.id} className="flex gap-4 items-start relative group/log">
                           <div className="absolute left-[3px] top-4 bottom-[-24px] w-px bg-border/50 group-last/log:hidden" />
                           <div className="w-2 h-2 mt-1.5 rounded-full bg-primary/40 ring-4 ring-background shrink-0 z-10" />

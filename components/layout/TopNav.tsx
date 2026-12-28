@@ -1,3 +1,4 @@
+import { useSessionUser } from '@/components/auth/SessionGate';
 import React, { useEffect, useState } from 'react';
 import { Menu, Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,30 +9,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CommandMenu } from '@/components/ui/command-menu';
 
 export default function TopNav({ onMenuClick }: { onMenuClick?: () => void }) {
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
+  const user = useSessionUser();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {
-        console.error('Failed to parse user from local storage');
-      }
-    }
-
     const fetchNotifications = async () => {
       try {
-        const token = localStorage.getItem('token');
-        if (!token) return;
-        const res = await fetch('/api/notifications', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch('/api/notifications');
         if (res.ok) {
           const data = await res.json();
           setNotifications(data);
@@ -48,13 +34,10 @@ export default function TopNav({ onMenuClick }: { onMenuClick?: () => void }) {
 
   const handleResolve = async (notificationId: string) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
       const res = await fetch('/api/notifications/resolve', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ notificationId }),
       });

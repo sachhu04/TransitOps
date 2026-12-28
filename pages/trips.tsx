@@ -1,3 +1,5 @@
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
 import { useForm } from 'react-hook-form';
@@ -29,10 +31,6 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import useSWR from 'swr';
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
@@ -56,20 +54,10 @@ type TripFormValues = z.infer<typeof tripSchema>;
 
 export default function Trips() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
+  const user = useSessionUser();
   const [updatingTripId, setUpdatingTripId] = useState<string | null>(null);
   const [vehicleOpen, setVehicleOpen] = useState(false);
   const [driverOpen, setDriverOpen] = useState(false);
-
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {}
-    }
-  }, []);
 
   const canCreate = user?.role === 'DISPATCHER' || user?.role === 'ADMIN';
 
@@ -88,14 +76,14 @@ export default function Trips() {
   });
 
   // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetcher);
+  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetchJson);
   // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: driversData, isLoading: driversLoading } = useSWR('/api/drivers', fetcher);
+  const { data: driversData, isLoading: driversLoading } = useSWR('/api/drivers', fetchJson);
   const {
     data: tripsData,
     mutate: mutateTrips,
     isLoading: tripsLoading,
-  } = useSWR('/api/trips', fetcher);
+  } = useSWR('/api/trips', fetchJson);
 
   const vehicles = Array.isArray(vehiclesData) ? vehiclesData : [];
   const drivers = Array.isArray(driversData) ? driversData : [];
@@ -112,7 +100,6 @@ export default function Trips() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({
           source: data.source,
@@ -152,7 +139,6 @@ export default function Trips() {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ status: newStatus }),
       });

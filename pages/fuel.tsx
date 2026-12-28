@@ -1,3 +1,4 @@
+import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
 import { Plus, Download } from 'lucide-react';
@@ -29,20 +30,16 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
-import useSWR, { mutate } from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
-
 export default function FuelExpenses() {
-  const { data: fuelLogsData, isLoading: fuelLoading } = useSWR('/api/fuel', fetcher);
-  const { data: expensesData, isLoading: expensesLoading } = useSWR('/api/expenses', fetcher);
-  const { data: maintenanceData, isLoading: maintLoading } = useSWR('/api/maintenance', fetcher);
-  const { data: vehiclesData } = useSWR('/api/vehicles', fetcher);
-  const { data: tripsData } = useSWR('/api/trips', fetcher);
+  const { mutate } = useSWRConfig();
+  const { data: fuelLogsData, isLoading: fuelLoading } = useSWR('/api/fuel', fetchJson);
+  const { data: expensesData, isLoading: expensesLoading } = useSWR('/api/expenses', fetchJson);
+  const { data: maintenanceData, isLoading: maintLoading } = useSWR('/api/maintenance', fetchJson);
+  const { data: vehiclesData } = useSWR('/api/vehicles', fetchJson);
+  const { data: tripsData } = useSWR('/api/trips', fetchJson);
   const isLoading = fuelLoading || expensesLoading || maintLoading;
 
   const fuelLogs = Array.isArray(fuelLogsData) ? fuelLogsData : [];
@@ -81,7 +78,6 @@ export default function FuelExpenses() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(fuelForm),
       });
@@ -111,7 +107,6 @@ export default function FuelExpenses() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(payload),
       });
