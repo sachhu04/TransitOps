@@ -16,6 +16,34 @@ export default requireAuth(async (req, res, user) => {
       if (!['DISPATCHER', 'SAFETY_OFFICER', 'FLEET_MANAGER', 'ADMIN'].includes(user.role)) {
         return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
       }
+      if (req.query.purpose === 'dashboard') {
+        const select = {
+          id: true,
+          source: true,
+          destination: true,
+          status: true,
+          updatedAt: true,
+          vehicle: { select: { registration: true } },
+          driver: { select: { name: true } },
+        } as const;
+        const orderBy = [{ updatedAt: 'desc' }, { id: 'asc' }] as const;
+        const active = await prisma.trip.findMany({
+          where: { status: { in: ['DISPATCHED', 'ASSIGNED', 'DRAFT'] } },
+          select,
+          orderBy: [...orderBy],
+          take: 5,
+        });
+        const recent =
+          active.length < 5
+            ? await prisma.trip.findMany({
+                where: { status: { in: ['COMPLETED', 'CANCELLED'] } },
+                select,
+                orderBy: [...orderBy],
+                take: 5 - active.length,
+              })
+            : [];
+        return res.status(200).json([...active, ...recent]);
+      }
       const trips = await prisma.trip.findMany({
         include: { vehicle: true, driver: true },
         orderBy: { createdAt: 'desc' },

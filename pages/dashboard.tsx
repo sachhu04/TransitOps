@@ -1,615 +1,275 @@
-import { RequestError } from '@/components/ui/request-error';
-import { toast } from 'sonner';
-import { FinanceTrend } from '@/components/finance-trend';
-import type { DashboardMetrics, ActivityRecord, ShiftNoteRecord } from '@/lib/operations-types';
-import { useSessionUser } from '@/components/auth/SessionGate';
-import { fetchJson } from '@/lib/api-client';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import {
-  Route,
-  Wrench,
-  Activity,
-  Percent,
-  Filter,
-  Download,
-  Plus,
-  FileText,
-  FileSpreadsheet,
-} from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import useSWR from 'swr';
+import { ArrowRight, Clock3, Download, Plus, Route, Truck, Wrench } from 'lucide-react';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { navigationFor } from '@/components/layout/navigation';
+import { FinanceTrend } from '@/components/finance-trend';
+import { RecentActivity } from '@/components/dashboard/RecentActivity';
+import { RecentTrips } from '@/components/dashboard/RecentTrips';
+import { ShiftNotes } from '@/components/dashboard/ShiftNotes';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { RequestError } from '@/components/ui/request-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { fetchJson } from '@/lib/api-client';
+import type { DashboardSnapshot } from '@/lib/operations-types';
 import { exportToPDF } from '@/utils/pdfExport';
-import useSWR from 'swr';
 
-import {
-  Tooltip as RechartsTooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts';
+const number = new Intl.NumberFormat('en-IN');
+const summary = [
+  {
+    label: 'Vehicles available',
+    key: 'availableVehicles',
+    icon: Truck,
+    accent: 'text-emerald-700 dark:text-emerald-300',
+  },
+  {
+    label: 'Trips in transit',
+    key: 'activeTrips',
+    icon: Route,
+    accent: 'text-blue-700 dark:text-blue-300',
+  },
+  {
+    label: 'Trips to dispatch',
+    key: 'pendingTrips',
+    icon: Clock3,
+    accent: 'text-muted-foreground',
+  },
+  {
+    label: 'Vehicles in maintenance',
+    key: 'maintenanceVehicles',
+    icon: Wrench,
+    accent: 'text-amber-800 dark:text-amber-300',
+  },
+] as const;
 
-export default function Dashboard() {
-  const [vehicleType, setVehicleType] = useState('all');
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const [status, setStatus] = useState('all');
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const [region, setRegion] = useState('all');
-  const user = useSessionUser();
-  const canViewFinance = ['ADMIN', 'FLEET_MANAGER', 'FINANCIAL_ANALYST'].includes(user.role);
-
-  const canCreateTrip = user?.role === 'ADMIN' || user?.role === 'DISPATCHER';
-
-  const queryParams = new URLSearchParams();
-  if (vehicleType !== 'all') queryParams.append('type', vehicleType);
-  if (status !== 'all') queryParams.append('status', status);
-  if (region !== 'all') queryParams.append('region', region);
-
-  const queryString = queryParams.toString();
-  const dashboardUrl = queryString ? `/api/dashboard?${queryString}` : '/api/dashboard';
-
-  const {
-    data: dashboardData,
-    isLoading: dashLoading,
-    error: dashboardError,
-    mutate: refreshDashboard,
-  } = useSWR<DashboardMetrics>(dashboardUrl, fetchJson);
-  const canReadTrips = user.role !== 'FINANCIAL_ANALYST';
-  const {
-    data: tripsData,
-    isLoading: tripsLoading,
-    error: tripsError,
-    mutate: refreshTrips,
-  } = useSWR(canReadTrips ? '/api/trips' : null, fetchJson);
-  const {
-    data: auditData,
-    isLoading: auditLoading,
-    error: auditError,
-    mutate: refreshAudit,
-  } = useSWR<ActivityRecord[]>('/api/audit', fetchJson);
-  const {
-    data: notesData,
-    isLoading: notesLoading,
-    error: notesError,
-    mutate: mutateNotes,
-  } = useSWR<ShiftNoteRecord[]>('/api/notes', fetchJson);
-
-  const [newNote, setNewNote] = useState('');
-  const [isSubmittingNote, setIsSubmittingNote] = useState(false);
-
-  const handleAddNote = async () => {
-    if (!newNote.trim()) return;
-    setIsSubmittingNote(true);
-    try {
-      const res = await fetch('/api/notes', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ content: newNote }),
-      });
-      if (!res.ok) throw new Error((await res.json()).message ?? 'Could not save the shift note');
-      setNewNote('');
-      await mutateNotes();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save the shift note');
-    } finally {
-      setIsSubmittingNote(false);
-    }
-  };
-
-  const recentTrips = Array.isArray(tripsData) ? tripsData.slice(0, 5) : [];
-
-  const fleetStatusData = [
-    { name: 'Active', value: dashboardData?.activeVehicles || 0, color: '#3b82f6' },
-    { name: 'Available', value: dashboardData?.availableVehicles || 0, color: '#22c55e' },
-    { name: 'Maintenance', value: dashboardData?.maintenanceVehicles || 0, color: '#f59e0b' },
+function FleetBreakdown({ data }: { data: DashboardSnapshot }) {
+  const statuses = [
+    { name: 'Available', count: data.availableVehicles, color: 'bg-emerald-600' },
+    { name: 'On trips', count: data.activeVehicles, color: 'bg-blue-600' },
+    { name: 'In maintenance', count: data.maintenanceVehicles, color: 'bg-amber-500' },
+    {
+      name: 'Retired',
+      count:
+        data.totalVehicles -
+        data.activeVehicles -
+        data.availableVehicles -
+        data.maintenanceVehicles,
+      color: 'bg-slate-400',
+    },
   ];
-
-  const exportCSV = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      'Metric,Value\n' +
-      `Active Vehicles,${dashboardData?.activeVehicles ?? 0}\n` +
-      `Active Trips,${dashboardData?.activeTrips || 0}\n` +
-      `Vehicles in Shop,${dashboardData?.maintenanceVehicles || 0}\n`;
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'dashboard_report.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const exportPDF = () => {
-    exportToPDF({
-      title: 'Dashboard Report',
-      filename: 'dashboard_report.pdf',
-      headers: ['Metric', 'Value'],
-      data: [
-        ['Active Vehicles', String(dashboardData?.activeVehicles ?? 0)],
-        ['Active Trips', String(dashboardData?.activeTrips || 0)],
-        ['Vehicles in Shop', String(dashboardData?.maintenanceVehicles || 0)],
-      ],
-    });
-  };
-
-  const bentoCardStyle =
-    'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
+  if (data.totalVehicles === 0)
+    return (
+      <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">
+        No vehicles match this filter.
+      </p>
+    );
 
   return (
-    <>
+    <div className="space-y-2.5 px-4 py-3 sm:px-5">
+      <div className="flex h-1.5 gap-px overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        {statuses
+          .filter(({ count }) => count > 0)
+          .map(({ name, count, color }) => (
+            <span key={name} className={color} style={{ flexGrow: count }} />
+          ))}
+      </div>
+      <p className="sr-only">{number.format(data.totalVehicles)} total vehicles</p>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+        {statuses.map(({ name, count, color }) => (
+          <li key={name} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className={`size-2 rounded-full ${color}`} />
+            {name}{' '}
+            <span className="font-semibold text-foreground tabular-nums">
+              {number.format(count)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function csvCell(value: string | number) {
+  if (typeof value === 'number') return String(value);
+  // A vehicle type is user input and could otherwise be read as a spreadsheet formula.
+  const escaped = /^[\s]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${escaped.replaceAll('"', '""')}"`;
+}
+
+export default function Dashboard() {
+  const user = useSessionUser();
+  const [vehicleType, setVehicleType] = useState('');
+  const availablePages = navigationFor(user.role);
+  const canViewTrips = availablePages.some(({ href }) => href === '/trips');
+  const canViewFinance = availablePages.some(({ href }) => href === '/analytics');
+  const canDispatch = user.role === 'ADMIN' || user.role === 'DISPATCHER';
+  const params = new URLSearchParams({ includeTypes: '1' });
+  if (vehicleType) params.set('type', vehicleType);
+  const { data, isLoading, error, mutate } = useSWR<DashboardSnapshot>(
+    `/api/dashboard?${params}`,
+    fetchJson,
+    { keepPreviousData: true }
+  );
+  const snapshot = !isLoading && !error ? data : undefined;
+
+  function exportSnapshot(format: 'csv' | 'pdf') {
+    if (!snapshot) return;
+    const headers = ['Metric', 'Value'];
+    const rows = [
+      ['Vehicle type', vehicleType || 'All vehicle types'],
+      ['Total vehicles', snapshot.totalVehicles],
+      ...summary.map(({ key, label }) => [label, snapshot[key]]),
+    ];
+    if (format === 'pdf') {
+      exportToPDF({
+        title: 'Fleet snapshot',
+        filename: 'transitops-fleet-snapshot.pdf',
+        headers,
+        data: rows,
+      });
+      return;
+    }
+
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const objectUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'transitops-fleet-snapshot.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+
+  return (
+    <div className="space-y-5">
       <Head>
         <title>Dashboard | TransitOps</title>
       </Head>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Operations dashboard</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Fleet availability, trips and shift handoff.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="outline" className="h-10" disabled={!snapshot} />}
+            >
+              <Download aria-hidden="true" /> Export snapshot
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportSnapshot('csv')}>
+                Download CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportSnapshot('pdf')}>
+                Download PDF
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {canDispatch && (
+            <Link href="/trips#dispatch" className={buttonVariants({ className: 'h-10' })}>
+              <Plus aria-hidden="true" /> New dispatch
+            </Link>
+          )}
+        </div>
+      </header>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
-            <p className="text-sm text-muted-foreground">
-              Monitor your fleet operations in real-time.
+      <section aria-labelledby="fleet-snapshot" className="rounded-xl border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+          <div>
+            <h2 id="fleet-snapshot" className="font-semibold">
+              Fleet snapshot
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {snapshot ? (
+                <>
+                  <span>{number.format(snapshot.totalVehicles)} vehicles</span>
+                  {snapshot.totalVehicles > 0 && (
+                    <span> · {Math.round(snapshot.fleetUtilization)}% on trips</span>
+                  )}
+                </>
+              ) : (
+                'Vehicle and trip counts'
+              )}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" className="gap-2" />}>
-                <Download className="w-4 h-4" />
-                Export
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={exportCSV}>Export as CSV</DropdownMenuItem>
-                <DropdownMenuItem onClick={exportPDF}>Export as PDF</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {canCreateTrip && (
-              <Link href="/trips">
-                <Button className="gap-2">
-                  <Plus className="w-4 h-4" />
-                  New Dispatch
-                </Button>
-              </Link>
-            )}
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <label
+              htmlFor="fleet-vehicle-type"
+              className="text-xs font-medium text-muted-foreground"
+            >
+              Vehicle type
+            </label>
+            <select
+              id="fleet-vehicle-type"
+              value={vehicleType}
+              onChange={(event) => setVehicleType(event.target.value)}
+              className="h-9 min-w-0 max-w-full flex-1 rounded-md border border-input bg-background px-2.5 text-sm sm:w-48 sm:flex-none"
+              disabled={!data?.vehicleTypes.length}
+            >
+              <option value="">All vehicle types</option>
+              {data?.vehicleTypes.map((type) => (
+                <option value={type} key={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-
-        {dashboardError && (
-          <RequestError
-            message="Could not load fleet metrics."
-            retry={() => void refreshDashboard()}
-          />
-        )}
-        <Tabs defaultValue="overview" className="space-y-6">
-          <div className="flex justify-between items-center">
-            <TabsList className="bg-muted/50 border border-border/50">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="analytics">Analytics</TabsTrigger>
-              <TabsTrigger value="reports">Reports</TabsTrigger>
-            </TabsList>
-
-            {/* Subtle Filters */}
-            <div className="hidden md:flex items-center gap-2">
-              <Filter className="w-4 h-4 text-muted-foreground" />
-              <Select value={vehicleType} onValueChange={(val) => val && setVehicleType(val)}>
-                <SelectTrigger className="w-[140px] h-8 text-xs bg-transparent border-border/50">
-                  <SelectValue placeholder="All Vehicles" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Vehicles</SelectItem>
-                  <SelectItem value="Light Commercial">Light Commercial</SelectItem>
-                  <SelectItem value="Heavy Commercial">Heavy Commercial</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        {error ? (
+          <div className="p-4">
+            <RequestError message="Could not load fleet counts." retry={() => void mutate()} />
           </div>
-
-          <TabsContent value="overview" className="space-y-6 outline-none">
-            {/* THE BENTO GRID */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {/* ROW 1: KPIs */}
-              <Card className={bentoCardStyle}>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-                  <CardTitle className="text-sm font-medium">Active Vehicles</CardTitle>
-                  <Activity className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold tracking-tight">
-                    {dashLoading ? (
-                      <Skeleton className="h-8 w-16" />
-                    ) : (
-                      String(dashboardData?.activeVehicles || 0).padStart(2, '0')
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Out of {dashboardData?.totalVehicles || 0} total fleet
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card className={bentoCardStyle}>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-                  <CardTitle className="text-sm font-medium">Active Trips</CardTitle>
-                  <Route className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold tracking-tight">
-                    {dashLoading ? (
-                      <Skeleton className="h-8 w-16" />
-                    ) : (
-                      String(dashboardData?.activeTrips || 0).padStart(2, '0')
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Currently in transit</p>
-                </CardContent>
-              </Card>
-
-              <Card className={bentoCardStyle}>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-                  <CardTitle className="text-sm font-medium">In Maintenance</CardTitle>
-                  <Wrench className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold tracking-tight">
-                    {dashLoading ? (
-                      <Skeleton className="h-8 w-16" />
-                    ) : (
-                      String(dashboardData?.maintenanceVehicles || 0).padStart(2, '0')
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1 text-destructive/80">
-                    Requires attention
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card className={bentoCardStyle}>
-                <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-                  <CardTitle className="text-sm font-medium">Fleet Utilization</CardTitle>
-                  <Percent className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold tracking-tight">
-                    {dashLoading ? (
-                      <Skeleton className="h-8 w-16" />
-                    ) : (
-                      `${Math.round(dashboardData?.fleetUtilization || 0)}%`
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Overall efficiency score</p>
-                </CardContent>
-              </Card>
-
-              {/* ROW 2: Main Chart (Span 3) & Shift Notes (Span 1) */}
-              {canViewFinance && <FinanceTrend period="week" className="min-w-0 lg:col-span-4" />}
-
-              <Card className={`md:col-span-1 ${bentoCardStyle}`}>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold">Shift Notes</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col flex-1 h-[350px]">
-                  <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-thin">
-                    {notesError ? (
-                      <RequestError
-                        message="Could not load shift notes."
-                        retry={() => void mutateNotes()}
-                      />
-                    ) : notesLoading ? (
-                      Array(3)
-                        .fill(0)
-                        .map((_, i) => (
-                          <div key={i} className="space-y-2 p-3 bg-muted/40 rounded-lg">
-                            <Skeleton className="h-3 w-full" />
-                            <Skeleton className="h-2 w-20" />
-                          </div>
-                        ))
-                    ) : notesData && notesData.length > 0 ? (
-                      notesData.map((note) => (
-                        <div
-                          key={note.id}
-                          className="p-3 bg-muted/40 rounded-lg border border-border/40 hover:bg-muted/60 transition-colors"
-                        >
-                          <p className="text-sm leading-relaxed text-foreground/90">
-                            {note.content}
-                          </p>
-                          <div className="flex justify-between items-center mt-2 text-[10px] text-muted-foreground uppercase tracking-wider">
-                            <span className="font-semibold">{note.authorName}</span>
-                            <span>
-                              {new Date(note.createdAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-muted-foreground text-center py-8">
-                        No notes for this shift.
-                      </p>
-                    )}
-                  </div>
-                  <div className="mt-4 space-y-2 pt-2 border-t border-border/40">
-                    <Textarea
-                      placeholder="Add a quick note..."
-                      className="resize-none h-16 text-sm bg-muted/20 border-border/50 focus-visible:ring-1"
-                      value={newNote}
-                      onChange={(e) => setNewNote(e.target.value)}
+        ) : (
+          <div aria-busy={isLoading}>
+            <dl className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+              {summary.map(({ label, key, icon: Icon, accent }) => (
+                <div key={key} className="min-w-0 space-y-2 bg-card px-4 py-3 sm:px-5">
+                  <dt className="flex items-center gap-1.5 text-sm font-medium">
+                    <Icon
+                      aria-hidden="true"
+                      className={`hidden size-4 shrink-0 min-[360px]:block ${accent}`}
                     />
-                    <Button
-                      size="sm"
-                      className="w-full text-xs"
-                      onClick={handleAddNote}
-                      disabled={isSubmittingNote || !newNote.trim()}
-                    >
-                      {isSubmittingNote ? 'Saving...' : 'Post Note'}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                    {label}
+                  </dt>
+                  <dd className="text-2xl leading-none font-semibold tabular-nums">
+                    {snapshot ? number.format(snapshot[key]) : <Skeleton className="h-6 w-12" />}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {snapshot && <FleetBreakdown data={snapshot} />}
+          </div>
+        )}
+      </section>
 
-              {/* ROW 3: Recent Trips (Span 2) & Activity (Span 2) */}
-              <Card className={`md:col-span-2 ${bentoCardStyle}`}>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle className="text-base font-semibold">Recent Dispatches</CardTitle>
-                    <CardDescription>Latest fleet movements</CardDescription>
-                  </div>
-                  <Link href="/trips">
-                    <Button variant="ghost" size="sm" className="h-8 text-xs">
-                      View All
-                    </Button>
-                  </Link>
-                </CardHeader>
-                <CardContent className="px-0">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="text-xs text-muted-foreground border-y border-border/40 bg-muted/20">
-                        <tr>
-                          <th className="px-6 py-3 font-medium">Trip ID</th>
-                          <th className="px-6 py-3 font-medium">Driver</th>
-                          <th className="px-6 py-3 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/40">
-                        {!canReadTrips ? (
-                          <p className="p-4 text-sm text-muted-foreground">
-                            Recent dispatches are available to operations roles.
-                          </p>
-                        ) : tripsError ? (
-                          <RequestError
-                            message="Could not load dispatches."
-                            retry={() => void refreshTrips()}
-                          />
-                        ) : tripsLoading ? (
-                          Array(4)
-                            .fill(0)
-                            .map((_, i) => (
-                              <tr key={`skeleton-${i}`}>
-                                <td className="px-6 py-3">
-                                  <Skeleton className="h-4 w-16" />
-                                </td>
-                                <td className="px-6 py-3">
-                                  <Skeleton className="h-4 w-24" />
-                                </td>
-                                <td className="px-6 py-3">
-                                  <Skeleton className="h-5 w-20 rounded-full" />
-                                </td>
-                              </tr>
-                            ))
-                        ) : recentTrips.length > 0 ? (
-                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                          recentTrips.map((trip: any) => (
-                            <tr key={trip.id} className="hover:bg-muted/20 transition-colors">
-                              <td className="px-6 py-3 font-medium text-foreground/80">
-                                {trip.id}
-                              </td>
-                              <td className="px-6 py-3">{trip.driver?.name || 'Unassigned'}</td>
-                              <td className="px-6 py-3">
-                                <Badge
-                                  variant="secondary"
-                                  className={
-                                    trip.status === 'COMPLETED'
-                                      ? 'bg-success/10 text-success border-success/20'
-                                      : trip.status === 'DISPATCHED'
-                                        ? 'bg-info/10 text-info border-info/20'
-                                        : trip.status === 'ASSIGNED'
-                                          ? 'bg-warning/10 text-warning border-warning/20'
-                                          : 'bg-muted text-muted-foreground border-border/50'
-                                  }
-                                >
-                                  {trip.status}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={3} className="px-6 py-8 text-center text-muted-foreground">
-                              No recent trips.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className={`md:col-span-2 ${bentoCardStyle}`}>
-                <CardHeader>
-                  <CardTitle className="text-base font-semibold">System Activity</CardTitle>
-                  <CardDescription>Real-time audit logs</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-6 pr-2">
-                    {auditError ? (
-                      <RequestError
-                        message="Could not load activity."
-                        retry={() => void refreshAudit()}
-                      />
-                    ) : auditLoading ? (
-                      Array(4)
-                        .fill(0)
-                        .map((_, i) => (
-                          <div key={i} className="flex gap-4 items-start">
-                            <Skeleton className="w-2 h-2 mt-2 rounded-full" />
-                            <div className="space-y-2 flex-1">
-                              <Skeleton className="h-4 w-full" />
-                              <Skeleton className="h-3 w-24" />
-                            </div>
-                          </div>
-                        ))
-                    ) : auditData && auditData.length > 0 ? (
-                      auditData.slice(0, 4).map((log) => (
-                        <div key={log.id} className="flex gap-4 items-start relative group/log">
-                          <div className="absolute left-[3px] top-4 bottom-[-24px] w-px bg-border/50 group-last/log:hidden" />
-                          <div className="w-2 h-2 mt-1.5 rounded-full bg-primary/40 ring-4 ring-background shrink-0 z-10" />
-                          <div>
-                            <p className="text-sm leading-tight text-foreground/90">
-                              <span className="font-semibold text-foreground">{log.userName}</span>{' '}
-                              {log.action.replace(/_/g, ' ').toLowerCase()}: {log.details}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {new Date(log.createdAt).toLocaleString([], {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-muted-foreground text-center py-4">
-                        No recent activity.
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="analytics" className="outline-none space-y-6">
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">
-              {canViewFinance && <FinanceTrend period="week" className="min-w-0 lg:col-span-4" />}
-
-              <Card className="lg:col-span-3 border-border/50 shadow-sm">
-                <CardHeader>
-                  <CardTitle>Fleet Utilization</CardTitle>
-                  <CardDescription>Current live status of all vehicles</CardDescription>
-                </CardHeader>
-                <CardContent className="h-[350px] flex items-center justify-center">
-                  {dashboardData ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={fleetStatusData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={80}
-                          outerRadius={120}
-                          paddingAngle={2}
-                          dataKey="value"
-                          stroke="hsl(var(--background))"
-                          strokeWidth={2}
-                        >
-                          {fleetStatusData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <RechartsTooltip
-                          contentStyle={{
-                            backgroundColor: 'hsl(var(--background))',
-                            borderColor: 'hsl(var(--border))',
-                            borderRadius: '8px',
-                          }}
-                          itemStyle={{ color: 'hsl(var(--foreground))' }}
-                        />
-                        <Legend verticalAlign="bottom" height={36} iconType="circle" />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-muted-foreground">
-                      <Activity className="w-8 h-8 mb-2 opacity-50" />
-                      <p>Loading fleet data...</p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="reports" className="outline-none">
-            <div className="grid gap-6 md:grid-cols-2">
-              <Card className="border-border/50 shadow-sm hover:border-border transition-all">
-                <CardHeader>
-                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center mb-2">
-                    <FileSpreadsheet className="w-5 h-5 text-primary" />
-                  </div>
-                  <CardTitle>Export as CSV</CardTitle>
-                  <CardDescription>
-                    Download a raw spreadsheet of all your active fleet metrics, trips, and vehicle
-                    statuses.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button onClick={exportCSV} variant="outline" className="w-full">
-                    <Download className="w-4 h-4 mr-2" />
-                    Download CSV
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="border-border/50 shadow-sm hover:border-border transition-all">
-                <CardHeader>
-                  <div className="w-10 h-10 rounded-lg bg-destructive/10 flex items-center justify-center mb-2">
-                    <FileText className="w-5 h-5 text-destructive" />
-                  </div>
-                  <CardTitle>Export as PDF</CardTitle>
-                  <CardDescription>
-                    Generate a formatted, print-ready executive summary report of your fleet
-                    operations.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button
-                    onClick={exportPDF}
-                    variant="outline"
-                    className="w-full border-destructive/20 hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    Generate PDF
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-        </Tabs>
+      <div className="grid items-start gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        {canViewTrips ? (
+          <RecentTrips canDispatch={canDispatch} />
+        ) : (
+          canViewFinance && <FinanceTrend period="week" />
+        )}
+        <ShiftNotes />
+        {canViewTrips && canViewFinance && <FinanceTrend period="week" />}
+        <RecentActivity />
       </div>
-    </>
+      {canViewFinance && (
+        <Link
+          href="/analytics"
+          className={buttonVariants({ variant: 'outline', className: 'h-9' })}
+        >
+          Open fleet analytics <ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+    </div>
   );
 }

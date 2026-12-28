@@ -9,6 +9,7 @@ const filters = z.object({
   region: z.string().max(100).optional(),
   type: z.string().max(100).optional(),
   status: z.enum(VehicleStatus).optional(),
+  includeTypes: z.literal('1').optional(),
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -21,7 +22,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const parsed = filters.safeParse(req.query);
       if (!parsed.success) return res.status(400).json({ message: 'Invalid dashboard filters' });
-      const vehicleWhere: Prisma.VehicleWhereInput = { ...parsed.data, isArchived: false };
+      const { includeTypes, ...selection } = parsed.data;
+      const vehicleWhere: Prisma.VehicleWhereInput = { ...selection, isArchived: false };
 
       const [
         vehicleCounts,
@@ -31,6 +33,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         totalFuelAgg,
         totalMaintenanceCostAgg,
         driverCounts,
+        vehicleTypes,
       ] = await Promise.all([
         prisma.vehicle.groupBy({ by: ['status'], where: vehicleWhere, _count: { _all: true } }),
         prisma.trip.count({ where: { status: 'DISPATCHED', vehicle: vehicleWhere } }),
@@ -51,6 +54,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           where: { isArchived: false },
           _count: { _all: true },
         }),
+        includeTypes
+          ? prisma.vehicle.groupBy({
+              by: ['type'],
+              where: { isArchived: false },
+              orderBy: { type: 'asc' },
+            })
+          : [],
       ]);
 
       let totalVehicles = 0;
@@ -97,9 +107,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         availableDrivers,
         offDutyDrivers,
         suspendedDrivers,
-      } satisfies DashboardMetrics & { pendingTrips: number };
+      } satisfies DashboardMetrics;
 
-      res.status(200).json(metrics);
+      res
+        .status(200)
+        .json(
+          includeTypes
+            ? { ...metrics, vehicleTypes: vehicleTypes.map(({ type }) => type) }
+            : metrics
+        );
     } catch (error) {
       console.error('Dashboard error:', error);
       res.status(500).json({ message: 'Internal server error' });

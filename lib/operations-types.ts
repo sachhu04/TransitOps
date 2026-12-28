@@ -1,10 +1,11 @@
-import type { ActivityLog, Driver, ShiftNote } from '@prisma/client';
+import type { ActivityLog, Driver, ShiftNote, TripStatus } from '@prisma/client';
 
 export type DashboardMetrics = Record<
   | 'activeVehicles'
   | 'availableVehicles'
   | 'maintenanceVehicles'
   | 'activeTrips'
+  | 'pendingTrips'
   | 'totalVehicles'
   | 'fleetUtilization'
   | 'fuelEfficiency'
@@ -16,6 +17,18 @@ export type DashboardMetrics = Record<
   | 'suspendedDrivers',
   number
 >;
+
+export type DashboardSnapshot = DashboardMetrics & { vehicleTypes: string[] };
+
+export type TripSummary = {
+  id: string;
+  source: string;
+  destination: string;
+  status: TripStatus;
+  updatedAt: string;
+  vehicle: { registration: string };
+  driver: { name: string };
+};
 
 export type ShiftNoteRecord = Omit<ShiftNote, 'createdAt'> & { createdAt: string };
 export type ActivityRecord = Omit<ActivityLog, 'createdAt'> & { createdAt: string };
