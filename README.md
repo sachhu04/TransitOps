@@ -4,7 +4,7 @@ TransitOps is a fleet operations workspace for dispatchers, fleet managers, safe
 
 The public landing page previews the dashboard with sample fleet data. Workspace access is by invitation. [Open the live site](https://trytransitops.vercel.app).
 
-![Next.js](https://img.shields.io/badge/Next.js-24292f?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-24292f?logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-24292f?logo=tailwindcss&logoColor=white) ![Prisma](https://img.shields.io/badge/Prisma-24292f?logo=prisma&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-24292f?logo=postgresql&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0891B2?style=for-the-badge&logo=tailwindcss&logoColor=white) ![Prisma](https://img.shields.io/badge/Prisma-5A67D8?style=for-the-badge&logo=prisma&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 
 ![TransitOps landing page with a preview of the fleet dashboard](docs/screenshots/landing-desktop.png)
 
