@@ -16,3 +16,43 @@ TransitOps is an operations workspace for fleet managers, dispatchers, safety of
 | P1 | CI skips tests and setup guidance overstates what is deployed and verified | Run the same checks locally and in CI. Document the local database and email requirements and the remaining production work. |
 
 Also reviewed the fleet, driver, maintenance, fuel, expenses, dashboard, reports, audit, notes, notifications, seed and support scripts, shared UI, and build configuration. The reliability work prioritizes account and trip flows because they control access and resource assignment. The final findings record issues outside that implementation scope.
+
+## Before and after
+
+| Area | Before | After |
+| --- | --- | --- |
+| Session lifecycle | The browser stored a token in JavaScript storage. Sign-out only removed that copy. The server trusted the token's original role. | An HTTP-only cookie is the browser credential and sign-out clears it. The server checks the current role, archived status, and session version. Resetting a password increases that version and invalidates earlier sessions. |
+| Dispatch | The application read availability before doing an unconditional update. Duplicate completion requests could change the odometer and driver counter twice. The form recorded 150 km for every trip. | The service claims a vehicle and driver with conditional writes. PostgreSQL rolls back the first claim if the second fails. A completion request must change the previous trip state before touching counters. The dispatcher enters the planned distance and schedules. |
+| Maintenance | Starting or completing maintenance could overwrite the status of a vehicle assigned to a trip. | Starting service requires an available vehicle. Completing service releases an in-shop vehicle only after its active maintenance records are complete. |
+| Navigation and forms | Sign-in hid behind an intro animation. Search showed a different list from the sidebar. Several settings appeared editable without persistence. | Sign-in opens directly, search and sidebar use one page list, and the mobile drawer traps keyboard focus and restores it after closing. Settings shows the signed-in account and working administrator tools. |
+| Financial reporting | Dashboard and analytics charts displayed hardcoded figures. Per-vehicle revenue estimated a fixed rate regardless of stored revenue. | Trend charts show recorded revenue and costs, with their date window, currency, and time zone labeled. Per-vehicle reports use recorded revenue and leave ROI unavailable when acquisition cost is missing. |
+| Setup and verification | CI compiled without running tests. Fresh setup relied on schema push and the demo seed deleted existing records. | The schema has versioned migrations. CI provisions PostgreSQL and runs the same command as local checks. The demo seed refuses remote or nonempty databases. |
+
+## Decisions to defend in an interview
+
+- **Keep the Pages Router.** One Next.js application can handle the interface, server endpoints, and authentication at the current scale. Splitting the API into another service would add deployments and network calls without solving the observed problems.
+- **Put rules close to the data they protect.** The route translates a bad request into a useful HTTP response. The trip service decides which state changes are legal. The database transaction makes the related writes succeed or fail together, even when two dispatchers act at the same time.
+- **Use the signed cookie as a reference to the current account.** The signature checks that the application issued the credential. The database lookup answers whether that account can still use it. The extra read makes account and permission changes effective on the next request.
+- **Store migrations as reviewable SQL.** A migration gives each database an ordered record of changes. A baseline supports new databases, and an existing database needs a schema comparison before recording that baseline as applied.
+- **Treat reporting as a data contract.** The financial trend uses completed trip revenue, completed maintenance, fuel logs, and other expenses. Fuel and maintenance expense categories are excluded from that trend to avoid counting a dedicated log twice. The chart exposes the underlying values in a table so its information remains readable without interpreting colors or lines.
+
+## Remaining work
+
+- The application assumes a single fleet organization. Team invitations govern access to that shared workspace. Multi-organization isolation would require explicit ownership on operational records and authorization checks around every query.
+- Fleet, trip, and reporting queries still need bounded pagination and representative load tests before large deployments. Reporting currently uses floating point currency fields. Moving to integer minor units or an exact decimal type needs a data migration and reconciliation.
+- Dispatch captures planned distance. Completion still treats it as the mileage increment. Capturing an actual odometer reading and a recorded revenue amount at completion would make reporting more accurate. Trips without recorded revenue contribute zero to totals.
+- Email delivery depends on external EmailJS configuration. There is no durable retry queue. The account limiter bounds attempts per address and would benefit from network or edge limits and scheduled cleanup of old rows.
+- Sign-out clears the browser credential. Individual stolen credentials have no per-device revocation mechanism. A password reset or signing-key rotation invalidates earlier credentials.
+- Some larger Pages Router screens and older one-off operator scripts still need targeted cleanup.
+
+## Reference material
+
+- The sign-in form uses visible labels, familiar autofill fields, and actionable errors. The table wrapper keeps horizontal scrolling reachable from the keyboard. The layouts use TransitOps components and its existing red accent. [USWDS templates](https://designsystem.digital.gov/page-templates/), [USWDS tables](https://designsystem.digital.gov/components/tables/), [UK Parliament form design](https://designsystem.parliament.uk/how-tos/designing-forms).
+- Cookie flags follow the OWASP session guidance. Prisma's transaction documentation describes using conditional writes to detect concurrent changes and handling serialization conflicts. [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Prisma transaction documentation](https://www.prisma.io/docs/orm/v6/prisma-client/queries/transactions).
+
+## Verification results
+
+- The local CI command passed formatting, TypeScript, the production build, and 11 Vitest tests. Three of those tests used PostgreSQL and covered rollback, concurrent dispatch and completion, and maintenance conflicts. ESLint had zero errors and reported three warnings in a preexisting untracked PDF script. The final npm advisory audit reported zero known vulnerabilities in the lockfile.
+- Both migration files applied successfully on a fresh local PostgreSQL database. The demo seed populated a separate local database with five roles and example fleet records.
+- The production server ran locally. Chrome at 1440 × 900 and 390 × 844 verified protected-page sign-in, the chart, the mobile drawer with Escape and focus return, dispatch with a user-entered distance, duplicate-completion rejection, and sign-out. The final phone viewport had no horizontal page overflow and allowed the trip form to scroll with the page. [Desktop dashboard](screenshots/dashboard-desktop.png), [phone sign-in](screenshots/login-phone.png), [phone dispatch](screenshots/trips-phone.png).
+- Local HTTP checks verified role enforcement, one-time invitation and reset links, and revocation of an existing session after a password change. Email delivery and hosted deployment were outside local verification. The project database was untouched.

@@ -1,253 +1,74 @@
-<div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=2563eb&height=250&section=header&text=TransitOps&fontSize=70&fontColor=ffffff&animation=fadeIn" alt="TransitOps Banner" />
+# TransitOps
 
-  <h3 align="center">Enterprise Fleet & Logistics Management Platform</h3>
+TransitOps is a fleet operations workspace for dispatchers, fleet managers, safety officers, finance analysts, and administrators. It keeps vehicle availability, driver assignments, trips, maintenance, fuel, expenses, and account invitations in one application.
 
-  <p align="center">
-    <a href="#overview">Overview</a>
-    ·
-    <a href="#features">Features</a>
-    ·
-    <a href="#tech-stack">Tech Stack</a>
-    ·
-    <a href="#ui-showcase">UI Showcase</a>
-    ·
-    <a href="#system-design">System Design</a>
-    ·
-    <a href="#getting-started">Getting Started</a>
-  </p>
-</div>
+- **Dispatch** reserves a vehicle and a driver together. Completing a trip releases both and records the trip distance once.
+- **Fleet and safety** track the vehicle registry, driver licenses, and scheduled and active maintenance.
+- **Finance** records fuel and expenses and displays trends based on recorded revenue and costs. PDF and CSV exports are available where listed in the interface.
+- **Administration** manages invitations and active accounts. The API decides which actions each role can take.
 
----
+## Run locally
 
-## Overview
+Use Node.js 24 LTS and PostgreSQL. Create an empty local PostgreSQL database named `transitops`, then run:
 
-**TransitOps** is a comprehensive, end-to-end Fleet and Logistics Management platform. It provides a centralized dashboard to seamlessly manage vehicles, drivers, trips, maintenance, and expenses with built-in Role-Based Access Control (RBAC). The platform features a premium, minimalist "Bento Grid" user interface designed for high-density data visualization and operational efficiency.
+```sh
+cp .env.example .env
+openssl rand -hex 32
+npm ci
+npx prisma migrate deploy
+```
 
----
+Before applying the migrations, put the generated value in `JWT_SECRET` and set `DATABASE_URL` and `DIRECT_URL` in `.env` to your local database. The example credentials are placeholders. On a hosted database, use a direct connection for migrations and the runtime connection recommended by your provider.
 
-## Tech Stack
+To explore the example fleet, set `TRANSITOPS_DEMO_PASSWORD` to a password of at least 12 characters, then run `npm run seed` once on the empty local database. Sign in as `admin@transitops.in` with the Administrator role and your chosen password. The demo also creates manager, dispatcher, safety, and finance accounts at `@transitops.in` with the same password. For an unseeded installation, supply `TRANSITOPS_ADMIN_EMAIL` and `TRANSITOPS_ADMIN_PASSWORD` in your shell or local `.env` and run `npm run admin:create` against the intended database. The command does not change an existing account.
 
-<div align="center">
-  <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
-  <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
-  <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Prisma-3982CE?style=for-the-badge&logo=Prisma&logoColor=white" alt="Prisma" />
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" alt="Supabase" />
-  <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel" />
-  <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white" alt="JWT" />
-  <img src="https://img.shields.io/badge/Shadcn_UI-000000?style=for-the-badge&logo=shadcnui&logoColor=white" alt="Shadcn UI" />
-  <img src="https://img.shields.io/badge/Recharts-000000?style=for-the-badge&logo=react&logoColor=white" alt="Recharts" />
-  <img src="https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest" />
-</div>
-<br/>
-<div align="center">
-  <img src="https://github.com/sachhu04/TransitOps/actions/workflows/ci.yml/badge.svg" alt="CI Pipeline Status" />
-</div>
+Run `npm run dev` and open <http://localhost:3000>. Invitations and password reset emails need the EmailJS entries in `.env.example`. The EmailJS template expects `to_email`, `subject`, and `message`. Set `NEXT_PUBLIC_APP_URL` to the HTTPS deployment origin when hosting the app.
 
----
+### Existing databases
 
-## Features
+The first migration represents the schema used before migrations were added. A new database can apply both migrations directly. On an existing database that already has the original tables, back up and compare the schema with the baseline first. If they match, mark the baseline applied with `npx prisma migrate resolve --applied 20261228000000_baseline`, then run `npx prisma migrate deploy`. Investigate drift before applying changes. Reconfigure any installation that used a sample signing secret with a fresh random secret. Existing sessions will require a fresh sign-in.
 
-- **Premium Bento Grid Dashboard:** A high-performance, minimalist interface featuring advanced Recharts data visualizations, SVG linear gradients, and responsive grid layouts for optimal data consumption.
-- **Enterprise Authentication & Invitations:** Secure email invitations with isolated database schemas. Self-serve forgot password flow protected by cryptographic token hashing and strict database-level rate limiting.
-- **Production Email Infrastructure:** Automated server-to-server email dispatch using EmailJS (`@emailjs/nodejs`) to bypass cloud SMTP blocking heuristics and ensure reliable delivery of invitations and password resets.
-- **Fleet Management:** Track vehicle status, health scores, mileage, and maintenance logs in real time.
-- **Driver Management:** Manage driver profiles, licenses, safety scores, and duty availability.
-- **Trip Lifecycle Management:** Dispatch, track, and complete trips with real-time status updates from DRAFT to COMPLETED.
-- **Maintenance & Fuel Logs:** Record maintenance costs, log fuel expenses, and track overall operational efficiency.
-- **Analytics & Reports:** Exportable comprehensive reports (PDF and CSV formats) for fuel efficiency, ROI, and top costliest vehicles.
-- **Role-Based Access Control (RBAC):** Fine-grained permissions for Fleet Managers, Dispatchers, Safety Officers, and Financial Analysts using JWT. Advanced admin capabilities for permanent user deletion and team management.
-- **Production-Grade Testing & CI/CD:** Fully automated Continuous Integration pipeline via GitHub Actions. Features strict ESLint rules, Prettier formatting, TypeScript type-checking, and rapid Unit Testing using Vitest.
-
----
-
-## UI Showcase
-
-> **Note:** Save your screenshots to a `docs/` folder in this repository, then replace the placeholder links below with the actual paths (e.g., `./docs/login-page.png`).
-
-<div align="center">
-  <img src="./docs/login.png" alt="Login Page" width="800"/>
-  <p><em>Secure Authentication & Role-Based Login</em></p>
-
-  <img src="./docs/dashboard.png" alt="Dashboard View" width="800"/>
-  <p><em>Main Operations Dashboard</em></p>
-
-  <img src="./docs/analytics.png" alt="Advanced Analytics" width="800"/>
-  <p><em>Advanced Analytics & Real-Time Reporting</em></p>
-
-  <img src="./docs/team-management.png" alt="Team Management & Invitations" width="800"/>
-  <p><em>Admin Settings & Secure Email Invitations</em></p>
-</div>
-
----
-
-## System Design
-
-TransitOps is built on a modern, serverless-ready architecture utilizing Next.js for both the frontend (Pages Router) and backend (API Routes). 
-
-### Architecture Overview
+## How the code is organized
 
 ```mermaid
-graph TD
-    Client(Client Browser)
-    NextJS[Next.js Frontend]
-    NextAPI[Next.js API Routes]
-    Prisma[Prisma ORM]
-    PostgreSQL[(PostgreSQL Database)]
-
-    Client <-->|HTTP / REST| NextJS
-    NextJS <-->|SWR Data Fetching| NextAPI
-    NextAPI <-->|Query & Mutations| Prisma
-    Prisma <-->|Connection Pool| PostgreSQL
+flowchart LR
+    Browser[Pages and components] -->|Same-origin JSON requests| API[Next.js API routes]
+    API --> Auth[Session and role checks]
+    API --> Services[Trip and maintenance rules]
+    Auth --> Prisma
+    Services --> Prisma[Prisma Client]
+    API --> Prisma
+    Prisma --> DB[(PostgreSQL)]
+    API --> Email[EmailJS]
 ```
 
-### Entity Relationship Schema
+| Area | Responsibility |
+| --- | --- |
+| `pages/` and `components/` | Render the interface, collect user input, and show request results |
+| `pages/api/` | Handle HTTP methods, check roles, parse input, and return status codes |
+| `lib/auth.ts` | Issue sessions and check the current account before a protected request |
+| `lib/trips/` and `lib/maintenance.ts` | Keep changes to operational records consistent when requests overlap |
+| `prisma/` | Describe the database schema, version its changes, and generate local demo data |
+| `__tests__/` | Cover session behavior and real PostgreSQL transaction behavior |
 
-The data model is highly relational, connecting vehicles to trips, maintenance, fuel, and expenses, allowing for deep analytics on operational costs. It also strictly isolates authentication lifecycles.
+A transaction is a group of database changes that must succeed together. If a dispatcher claims a vehicle and the driver claim fails, PostgreSQL rolls the vehicle claim back. A conditional write checks availability as part of the change itself, so two dispatchers cannot both claim the same available vehicle.
 
-```mermaid
-erDiagram
-    User {
-        String id PK
-        String email UK
-        String name
-        Role role
-        String resetToken
-    }
-    Invitation {
-        String id PK
-        String email UK
-        String token UK
-        DateTime expiresAt
-    }
-    Vehicle {
-        String id PK
-        String registration UK
-        VehicleStatus status
-        Float healthScore
-    }
-    Driver {
-        String id PK
-        String licenseNumber UK
-        Float safetyScore
-        DriverStatus status
-    }
-    Trip {
-        String id PK
-        String source
-        String destination
-        TripStatus status
-        Float distance
-    }
-    MaintenanceLog {
-        String id PK
-        String service
-        Float cost
-        MaintenanceStatus status
-    }
-    FuelLog {
-        String id PK
-        Float liters
-        Float cost
-    }
-    Expense {
-        String id PK
-        ExpenseCategory type
-        Float amount
-    }
+The browser keeps the session in an HTTP-only cookie. JavaScript cannot read that cookie. The server checks the signature, looks up the account, and checks its current role and session version. A successful password reset increases the version and invalidates old sessions.
 
-    Vehicle ||--o{ Trip : makes
-    Driver ||--o{ Trip : drives
-    Vehicle ||--o{ MaintenanceLog : has
-    Vehicle ||--o{ FuelLog : has
-    Vehicle ||--o{ Expense : incurs
-    Trip ||--o{ Expense : incurs
+## Checks
+
+```sh
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
----
+`npm run ci` runs all five. Database tests are skipped unless `TRANSITOPS_TEST_DATABASE_URL` points to a disposable local PostgreSQL database with the migrations applied. CI provisions PostgreSQL and runs those tests. Use `npm run start` after a successful build.
 
-## Getting Started
+## Screenshots
 
-### Prerequisites
-- Node.js (v20 or higher)
-- PostgreSQL database (or Supabase)
+[Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
 
-### 1. Environment Setup
-
-Clone the repository and install dependencies:
-```bash
-npm install
-```
-
-Ensure you have a running PostgreSQL instance. Update the environment variables in the `.env` file at the root of the project:
-```env
-DATABASE_URL="postgresql://postgres:[PASSWORD]@aws-1-ap-northeast-2.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true"
-DIRECT_URL="postgresql://postgres:[PASSWORD]@db.[PROJECT-ID].supabase.co:5432/postgres"
-JWT_SECRET="supersecret_jwt_key_transitops_2026"
-
-# Email Configuration (EmailJS Server-Side)
-EMAILJS_SERVICE_ID="your_emailjs_service_id"
-EMAILJS_TEMPLATE_ID="your_emailjs_template_id"
-EMAILJS_PUBLIC_KEY="your_emailjs_public_key"
-EMAILJS_PRIVATE_KEY="your_emailjs_private_key"
-```
-
-### 2. Database Initialization
-
-Run the Prisma commands to generate the Prisma Client and push the schema to your database:
-```bash
-npx prisma generate
-npx prisma db push
-```
-
-Seed the database with default roles, vehicles, and mock data:
-```bash
-npm run seed
-```
-
-### 3. Default Credentials for Evaluator
-
-You can use the following default credentials to log in and test different RBAC roles:
-
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Fleet Manager** | `manager@transitops.in` | `password123` |
-| **Dispatcher** | `dispatcher@transitops.in` | `password123` |
-| **Safety Officer** | `safety@transitops.in` | `password123` |
-| **Financial Analyst** | `finance@transitops.in` | `password123` |
-| **Admin** | `admin@transitops.in` | `password123` |
-
-### 4. Start Development Server
-
-Run the development server:
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) with your browser to view the application.
-
-### 5. Running Tests & Code Quality Checks
-
-This repository is maintained with a strict CI pipeline. You can run the quality checks locally:
-
-```bash
-# Run the Vitest unit testing suite
-npm run test
-
-# Run the full CI sequence (Format, Lint, Typecheck, Test, Build)
-npm run ci
-```
-
----
-
-## API & Backend Documentation
-
-For detailed backend integration notes, API endpoints, and authentication workflows, refer to the [Backend README](./README-BACKEND.md).
-
----
-
-## License
-
-This project is licensed under the MIT License.
+See the [engineering audit and verification report](docs/engineering-audit.md) for decisions, validation, and known gaps.

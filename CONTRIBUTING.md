@@ -1,28 +1,7 @@
-# Contributing to TransitOps
+# Contributing
 
-First off, thank you for considering contributing to TransitOps! It's people like you that make TransitOps such a great tool.
+Follow the local setup in [README.md](README.md). Use a local PostgreSQL database for development and a separate disposable localhost database for integration tests.
 
-### 1. Where do I go from here?
+Run `npm run ci` before opening a pull request. If a change affects concurrency or database state, set `TRANSITOPS_TEST_DATABASE_URL` to your test database and include the result from `npm test`. Keep Prisma schema changes and their SQL migrations in the same commit.
 
-If you've noticed a bug or have a feature request, make sure to check if there's already an issue open for it. If not, open a new issue!
-
-### 2. Fork & create a branch
-
-If this is something you think you can fix, then fork TransitOps and create a branch with a descriptive name.
-
-### 3. Get the test suite running
-
-Make sure you're using Node.js version 20 and have a PostgreSQL database available.
-
-```bash
-npm install
-npm run test
-```
-
-### 4. Implement your fix or feature
-
-At this point, you're ready to make your changes. Feel free to ask for help!
-
-### 5. Create a Pull Request
-
-Once your tests are passing, open a pull request!
+Use `npm run format` to apply formatting. Keep route validation at the API boundary, and keep multi-record rules together in a service when they need a transaction. Include the original problem, expected behavior, and verification in the pull request.
