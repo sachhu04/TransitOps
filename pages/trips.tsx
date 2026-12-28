@@ -212,7 +212,7 @@ export default function Trips() {
         <title>Trips & Dispatch | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4 h-[calc(100vh-140px)] flex flex-col">
+      <div className="space-y-8 p-1 sm:p-4">
         {/* Classy Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
           <div className="space-y-1.5">
@@ -228,19 +228,17 @@ export default function Trips() {
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-6 flex-1 min-h-0">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* Left Panel - Creation Form */}
           {canCreate ? (
-            <Card
-              className={`flex flex-col h-full overflow-hidden border-border shadow-sm ${bentoCardStyle}`}
-            >
+            <Card className={`flex flex-col border-border shadow-sm ${bentoCardStyle}`}>
               <CardHeader className="bg-muted/30 border-b border-border pb-4">
                 <CardTitle>Create New Trip</CardTitle>
                 <CardDescription>
                   Enter trip details to assign a vehicle and driver.
                 </CardDescription>
               </CardHeader>
-              <div className="overflow-y-auto flex-1 p-6">
+              <div className="p-4 sm:p-6">
                 {(vehiclesError || driversError) && (
                   <RequestError
                     message="Could not load assignment options."
@@ -494,7 +492,7 @@ export default function Trips() {
               </div>
             </Card>
           ) : (
-            <Card className="flex flex-col items-center justify-center h-full overflow-hidden border-border shadow-sm bg-muted/30">
+            <Card className="flex flex-col items-center justify-center border-border bg-muted/30">
               <CardTitle className="text-muted-foreground mb-2">Permission Denied</CardTitle>
               <CardDescription>You do not have permission to dispatch trips.</CardDescription>
             </Card>
@@ -503,7 +501,7 @@ export default function Trips() {
           {/* Right Panel - Dispatch Board & History */}
           <Card
             className={cn(
-              'flex flex-col h-full overflow-hidden border-border shadow-sm bg-muted/10',
+              'flex flex-col border-border shadow-sm bg-muted/10',
               bentoCardStyle,
               canCreate ? '' : 'lg:col-span-2'
             )}
@@ -512,14 +510,14 @@ export default function Trips() {
               <CardTitle>Dispatch Operations</CardTitle>
               <CardDescription>Monitor active operations and past history.</CardDescription>
             </CardHeader>
-            <div className="flex-1 p-6 overflow-hidden flex flex-col">
-              <Tabs defaultValue="active" className="h-full flex flex-col">
+            <div className="flex flex-1 flex-col p-4 sm:p-6">
+              <Tabs defaultValue="active" className="flex flex-col">
                 <TabsList className="grid w-full grid-cols-2 mb-4 shrink-0">
                   <TabsTrigger value="active">Active Trips</TabsTrigger>
                   <TabsTrigger value="history">History</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="active" className="flex-1 overflow-y-auto space-y-6 mt-0 pr-2">
+                <TabsContent value="active" className="space-y-4">
                   {tripsError ? (
                     <RequestError
                       message="Could not load trips."
@@ -627,7 +625,7 @@ export default function Trips() {
                   )}
                 </TabsContent>
 
-                <TabsContent value="history" className="flex-1 overflow-y-auto space-y-6 mt-0 pr-2">
+                <TabsContent value="history" className="space-y-4">
                   {tripsError ? (
                     <RequestError
                       message="Could not load trips."

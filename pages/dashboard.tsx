@@ -1,3 +1,6 @@
+import { RequestError } from '@/components/ui/request-error';
+import { toast } from 'sonner';
+import { FinanceTrend } from '@/components/finance-trend';
 import type { DashboardMetrics, ActivityRecord, ShiftNoteRecord } from '@/lib/operations-types';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
@@ -38,11 +41,6 @@ import { exportToPDF } from '@/utils/pdfExport';
 import useSWR from 'swr';
 
 import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
   PieChart,
@@ -58,6 +56,7 @@ export default function Dashboard() {
   // eslint-disable-next-line unused-imports/no-unused-vars
   const [region, setRegion] = useState('all');
   const user = useSessionUser();
+  const canViewFinance = ['ADMIN', 'FLEET_MANAGER', 'FINANCIAL_ANALYST'].includes(user.role);
 
   const canCreateTrip = user?.role === 'ADMIN' || user?.role === 'DISPATCHER';
 
@@ -69,18 +68,29 @@ export default function Dashboard() {
   const queryString = queryParams.toString();
   const dashboardUrl = queryString ? `/api/dashboard?${queryString}` : '/api/dashboard';
 
-  const { data: dashboardData, isLoading: dashLoading } = useSWR<DashboardMetrics>(
-    dashboardUrl,
-    fetchJson
-  );
-  const { data: tripsData, isLoading: tripsLoading } = useSWR('/api/trips', fetchJson);
-  const { data: auditData, isLoading: auditLoading } = useSWR<ActivityRecord[]>(
-    '/api/audit',
-    fetchJson
-  );
+  const {
+    data: dashboardData,
+    isLoading: dashLoading,
+    error: dashboardError,
+    mutate: refreshDashboard,
+  } = useSWR<DashboardMetrics>(dashboardUrl, fetchJson);
+  const canReadTrips = user.role !== 'FINANCIAL_ANALYST';
+  const {
+    data: tripsData,
+    isLoading: tripsLoading,
+    error: tripsError,
+    mutate: refreshTrips,
+  } = useSWR(canReadTrips ? '/api/trips' : null, fetchJson);
+  const {
+    data: auditData,
+    isLoading: auditLoading,
+    error: auditError,
+    mutate: refreshAudit,
+  } = useSWR<ActivityRecord[]>('/api/audit', fetchJson);
   const {
     data: notesData,
     isLoading: notesLoading,
+    error: notesError,
     mutate: mutateNotes,
   } = useSWR<ShiftNoteRecord[]>('/api/notes', fetchJson);
 
@@ -98,28 +108,17 @@ export default function Dashboard() {
         },
         body: JSON.stringify({ content: newNote }),
       });
-      if (res.ok) {
-        setNewNote('');
-        mutateNotes();
-      }
-    } catch (e) {
-      console.error(e);
+      if (!res.ok) throw new Error((await res.json()).message ?? 'Could not save the shift note');
+      setNewNote('');
+      await mutateNotes();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save the shift note');
     } finally {
       setIsSubmittingNote(false);
     }
   };
 
   const recentTrips = Array.isArray(tripsData) ? tripsData.slice(0, 5) : [];
-
-  const revenueData = [
-    { name: 'Mon', revenue: 12400, cost: 8400 },
-    { name: 'Tue', revenue: 14500, cost: 9200 },
-    { name: 'Wed', revenue: 11200, cost: 7100 },
-    { name: 'Thu', revenue: 15800, cost: 10400 },
-    { name: 'Fri', revenue: 18900, cost: 12100 },
-    { name: 'Sat', revenue: 9400, cost: 6300 },
-    { name: 'Sun', revenue: 8100, cost: 5200 },
-  ];
 
   const fleetStatusData = [
     { name: 'Active', value: dashboardData?.activeVehicles || 0, color: '#3b82f6' },
@@ -131,7 +130,7 @@ export default function Dashboard() {
     const csvContent =
       'data:text/csv;charset=utf-8,' +
       'Metric,Value\n' +
-      `Active Vehicles,${(dashboardData?.activeVehicles ?? 0) + (dashboardData?.availableVehicles ?? 0) || 0}\n` +
+      `Active Vehicles,${dashboardData?.activeVehicles ?? 0}\n` +
       `Active Trips,${dashboardData?.activeTrips || 0}\n` +
       `Vehicles in Shop,${dashboardData?.maintenanceVehicles || 0}\n`;
     const encodedUri = encodeURI(csvContent);
@@ -149,10 +148,7 @@ export default function Dashboard() {
       filename: 'dashboard_report.pdf',
       headers: ['Metric', 'Value'],
       data: [
-        [
-          'Active Vehicles',
-          String((dashboardData?.activeVehicles || 0) + (dashboardData?.availableVehicles || 0)),
-        ],
+        ['Active Vehicles', String(dashboardData?.activeVehicles ?? 0)],
         ['Active Trips', String(dashboardData?.activeTrips || 0)],
         ['Vehicles in Shop', String(dashboardData?.maintenanceVehicles || 0)],
       ],
@@ -199,6 +195,12 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {dashboardError && (
+          <RequestError
+            message="Could not load fleet metrics."
+            retry={() => void refreshDashboard()}
+          />
+        )}
         <Tabs defaultValue="overview" className="space-y-6">
           <div className="flex justify-between items-center">
             <TabsList className="bg-muted/50 border border-border/50">
@@ -300,77 +302,7 @@ export default function Dashboard() {
               </Card>
 
               {/* ROW 2: Main Chart (Span 3) & Shift Notes (Span 1) */}
-              <Card className={`md:col-span-3 ${bentoCardStyle}`}>
-                <CardHeader>
-                  <CardTitle className="text-base font-semibold">Revenue Overview</CardTitle>
-                  <CardDescription>Daily revenue vs operational costs</CardDescription>
-                </CardHeader>
-                <CardContent className="pl-0 pb-4 h-[350px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={revenueData}
-                      margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
-                    >
-                      <defs>
-                        <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#E54B4B" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#E54B4B" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorCost" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#94a3b8" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#94a3b8" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        vertical={false}
-                        stroke="var(--border)"
-                        opacity={0.5}
-                      />
-                      <XAxis
-                        dataKey="name"
-                        stroke="#888888"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                        dy={10}
-                      />
-                      <YAxis
-                        stroke="#888888"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(value) => `₹${value}`}
-                        dx={-10}
-                      />
-                      <RechartsTooltip
-                        contentStyle={{
-                          borderRadius: '8px',
-                          border: '1px solid var(--border)',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                        }}
-                        itemStyle={{ fontSize: '13px', fontWeight: 500 }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="revenue"
-                        stroke="#E54B4B"
-                        strokeWidth={2}
-                        fillOpacity={1}
-                        fill="url(#colorRevenue)"
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="cost"
-                        stroke="#94a3b8"
-                        strokeWidth={2}
-                        fillOpacity={1}
-                        fill="url(#colorCost)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </CardContent>
-              </Card>
+              {canViewFinance && <FinanceTrend period="week" className="min-w-0 lg:col-span-4" />}
 
               <Card className={`md:col-span-1 ${bentoCardStyle}`}>
                 <CardHeader className="pb-3">
@@ -378,7 +310,12 @@ export default function Dashboard() {
                 </CardHeader>
                 <CardContent className="flex flex-col flex-1 h-[350px]">
                   <div className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-thin">
-                    {notesLoading ? (
+                    {notesError ? (
+                      <RequestError
+                        message="Could not load shift notes."
+                        retry={() => void mutateNotes()}
+                      />
+                    ) : notesLoading ? (
                       Array(3)
                         .fill(0)
                         .map((_, i) => (
@@ -456,7 +393,16 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/40">
-                        {tripsLoading ? (
+                        {!canReadTrips ? (
+                          <p className="p-4 text-sm text-muted-foreground">
+                            Recent dispatches are available to operations roles.
+                          </p>
+                        ) : tripsError ? (
+                          <RequestError
+                            message="Could not load dispatches."
+                            retry={() => void refreshTrips()}
+                          />
+                        ) : tripsLoading ? (
                           Array(4)
                             .fill(0)
                             .map((_, i) => (
@@ -518,7 +464,12 @@ export default function Dashboard() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-6 pr-2">
-                    {auditLoading ? (
+                    {auditError ? (
+                      <RequestError
+                        message="Could not load activity."
+                        retry={() => void refreshAudit()}
+                      />
+                    ) : auditLoading ? (
                       Array(4)
                         .fill(0)
                         .map((_, i) => (
@@ -564,74 +515,7 @@ export default function Dashboard() {
 
           <TabsContent value="analytics" className="outline-none space-y-6">
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">
-              <Card className="lg:col-span-4 border-border/50 shadow-sm">
-                <CardHeader>
-                  <CardTitle>Revenue vs Operational Cost</CardTitle>
-                  <CardDescription>7-day rolling performance</CardDescription>
-                </CardHeader>
-                <CardContent className="h-[350px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={revenueData}
-                      margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                    >
-                      <defs>
-                        <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorCost" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        vertical={false}
-                        stroke="hsl(var(--border))"
-                      />
-                      <XAxis
-                        dataKey="name"
-                        stroke="hsl(var(--muted-foreground))"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        stroke="hsl(var(--muted-foreground))"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(value) => `$${value}`}
-                      />
-                      <RechartsTooltip
-                        contentStyle={{
-                          backgroundColor: 'hsl(var(--background))',
-                          borderColor: 'hsl(var(--border))',
-                          borderRadius: '8px',
-                        }}
-                        itemStyle={{ color: 'hsl(var(--foreground))' }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="revenue"
-                        stroke="#3b82f6"
-                        strokeWidth={3}
-                        fillOpacity={1}
-                        fill="url(#colorRev)"
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="cost"
-                        stroke="#ef4444"
-                        strokeWidth={3}
-                        fillOpacity={1}
-                        fill="url(#colorCost)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </CardContent>
-              </Card>
+              {canViewFinance && <FinanceTrend period="week" className="min-w-0 lg:col-span-4" />}
 
               <Card className="lg:col-span-3 border-border/50 shadow-sm">
                 <CardHeader>

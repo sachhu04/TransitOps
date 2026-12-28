@@ -31,14 +31,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const maintenanceCost = vehicle.maintenance.reduce((acc, log) => acc + log.cost, 0);
         const operationalCost = fuelCost + maintenanceCost;
 
-        // Assume revenue is a function of distance or a fixed rate. For hackathon, let's say 50 INR per km.
-        // Wait, the UI has Indian locale reqs, and distance might be in km. Let's use 50 INR per distance unit.
-        const revenue = totalDistance * 50;
-
-        // Assume Acquisition cost is fixed or random for demo purposes unless added to model.
-        // Let's use a fixed 1,500,000 INR (15 Lakhs) for ROI calculation.
-        const acquisitionCost = vehicle.acquisitionCost || 1500000;
-        const roi = ((revenue - operationalCost) / acquisitionCost) * 100;
+        const revenue = vehicle.trips.reduce((total, trip) => total + trip.revenue, 0);
+        const roi =
+          vehicle.acquisitionCost > 0
+            ? ((revenue - operationalCost) / vehicle.acquisitionCost) * 100
+            : null;
 
         return {
           id: vehicle.id,
