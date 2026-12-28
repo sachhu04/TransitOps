@@ -1,3 +1,4 @@
+import { RequestError } from '@/components/ui/request-error';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState, useMemo } from 'react';
@@ -105,6 +106,7 @@ export default function Fleet() {
     data: vehicles,
     mutate: mutateVehicles,
     isLoading,
+    error: vehicleError,
   } = useSWR<Vehicle[]>('/api/vehicles', fetchJson);
 
   const [isVehicleDialogOpen, setIsVehicleDialogOpen] = useState(false);
@@ -323,16 +325,15 @@ export default function Fleet() {
                     <Pencil className="mr-2 h-4 w-4" /> Edit Details
                   </DropdownMenuItem>
                   <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>Change Status</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger disabled={vehicle.status === 'ON_TRIP'}>
+                      Change Status
+                    </DropdownMenuSubTrigger>
                     <DropdownMenuPortal>
                       <DropdownMenuSubContent>
                         <DropdownMenuItem
                           onClick={() => handleStatusChange(vehicle.id, 'AVAILABLE')}
                         >
                           AVAILABLE
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleStatusChange(vehicle.id, 'ON_TRIP')}>
-                          ON_TRIP
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleStatusChange(vehicle.id, 'IN_SHOP')}>
                           IN_SHOP
@@ -483,7 +484,16 @@ export default function Fleet() {
                 ))}
               </TableHeader>
               <TableBody>
-                {isLoading ? (
+                {vehicleError ? (
+                  <TableRow>
+                    <TableCell colSpan={columns.length}>
+                      <RequestError
+                        message="Could not load vehicles."
+                        retry={() => void mutateVehicles()}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ) : isLoading ? (
                   Array(5)
                     .fill(0)
                     .map((_, i) => (

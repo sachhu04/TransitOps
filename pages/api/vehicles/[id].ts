@@ -50,6 +50,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           where: {
             id,
             isArchived: false,
+            ...(data.status &&
+              data.status !== 'IN_SHOP' && {
+                maintenance: { none: { status: 'IN_PROGRESS' } },
+              }),
             ...(data.status === 'ON_TRIP'
               ? { status: 'ON_TRIP' }
               : data.status && { status: { not: 'ON_TRIP' } }),
@@ -72,7 +76,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
           return res.status(409).json({
-            message: 'This status change conflicts with an active trip or archived record.',
+            message:
+              'This status change conflicts with an active trip, maintenance, or archived record.',
           });
         }
         console.error('Update vehicle error:', error);
@@ -92,11 +97,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         const { count } = await prisma.vehicle.updateMany({
-          where: { id, status: { not: 'ON_TRIP' } },
+          where: {
+            id,
+            status: { not: 'ON_TRIP' },
+            maintenance: { none: { status: 'IN_PROGRESS' } },
+          },
           data: { isArchived: true },
         });
         if (!count)
-          return res.status(409).json({ message: 'Cannot archive an active or missing record.' });
+          return res
+            .status(409)
+            .json({ message: 'Cannot archive a vehicle with active work or a missing record.' });
 
         return res.status(200).json({ message: 'Vehicle archived successfully' });
       } catch (error) {

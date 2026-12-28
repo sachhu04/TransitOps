@@ -1,3 +1,4 @@
+import { RequestError } from '@/components/ui/request-error';
 import type { DashboardMetrics, DriverRecord } from '@/lib/operations-types';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
@@ -56,7 +57,6 @@ export default function Drivers() {
     user?.role === 'ADMIN' || user?.role === 'FLEET_MANAGER' || user?.role === 'SAFETY_OFFICER';
 
   const queryUrl = `/api/drivers?search=${encodeURIComponent(search)}&status=${statusFilter}&sort=${sortBy}`;
-  // eslint-disable-next-line unused-imports/no-unused-vars
   const { data: drivers, mutate, error, isLoading } = useSWR<DriverRecord[]>(queryUrl, fetchJson);
   const { data: dashboardData, isLoading: dashLoading } = useSWR<DashboardMetrics>(
     '/api/dashboard',
@@ -321,7 +321,6 @@ export default function Drivers() {
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-                              <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
                               <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
                               <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
                             </SelectContent>
@@ -453,7 +452,9 @@ export default function Drivers() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {isLoading ? (
+          {error ? (
+            <RequestError message="Could not load drivers." retry={() => void mutate()} />
+          ) : isLoading ? (
             Array(6)
               .fill(0)
               .map((_, i) => (
@@ -684,7 +685,9 @@ export default function Drivers() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-                      <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
+                      {selectedDriver?.status === 'ON_TRIP' && (
+                        <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
+                      )}
                       <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
                       <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
                     </SelectContent>
