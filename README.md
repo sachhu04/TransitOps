@@ -4,6 +4,10 @@ TransitOps is a fleet operations workspace for dispatchers, fleet managers, safe
 
 The public landing page previews the dashboard with sample fleet data. Workspace access is by invitation. [Open the live site](https://trytransitops.vercel.app).
 
+![Next.js](https://img.shields.io/badge/Next.js-24292f?logo=nextdotjs&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-24292f?logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-24292f?logo=tailwindcss&logoColor=white) ![Prisma](https://img.shields.io/badge/Prisma-24292f?logo=prisma&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-24292f?logo=postgresql&logoColor=white)
+
+![TransitOps landing page with a preview of the fleet dashboard](docs/screenshots/landing-desktop.png)
+
 - **Dispatch** reserves a vehicle and a driver together. Completing a trip releases both and records the trip distance once.
 - **Fleet and safety** track the vehicle registry, driver licenses, and scheduled and active maintenance.
 - **Finance** records fuel and expenses and displays trends based on recorded revenue and costs. PDF and CSV exports are available where listed in the interface.
@@ -35,32 +39,38 @@ Run `npm run dev` and open <http://localhost:3000> for the public landing page. 
 
 The first migration represents the schema used before migrations were added. A new database can apply both migrations directly. On an existing database that already has the original tables, back up and compare the schema with the baseline first. If they match, mark the baseline applied with `npx prisma migrate resolve --applied 20261228000000_baseline`, then run `npx prisma migrate deploy`. Investigate drift before applying changes. Reconfigure any installation that used a sample signing secret with a fresh random secret. Existing sessions will require a fresh sign-in.
 
-## How the code is organized
+## Architecture
+
+One Next.js Pages Router app serves the React UI and the server-side API routes. The browser requests data from the same origin. Protected API routes verify the session and apply the role permissions for the action. Prisma connects the server to PostgreSQL. Account emails go through EmailJS from the server.
 
 ```mermaid
-flowchart LR
-    Browser[Pages and components] -->|Same-origin JSON requests| API[Next.js API routes]
-    API --> Auth[Session and role checks]
-    API --> Services[Trip and maintenance rules]
-    Auth --> Prisma
-    Services --> Prisma[Prisma Client]
-    API --> Prisma
+flowchart TB
+    Browser[React UI in the browser] -->|Same-origin API requests| API
+    subgraph Server[Next.js server]
+        API[API routes]
+        API --> Auth[Session verification]
+        API --> Operations[Trip and maintenance rules]
+        API --> Prisma[Prisma Client]
+        Auth --> Prisma
+        Operations --> Prisma
+    end
     Prisma --> DB[(PostgreSQL)]
-    API --> Email[EmailJS]
+    API -->|Account emails| Email[EmailJS]
 ```
 
 | Area | Responsibility |
 | --- | --- |
 | `pages/` and `components/` | Render the interface, collect user input, and show request results |
-| `pages/api/` | Handle HTTP methods, check roles, parse input, and return status codes |
-| `lib/auth.ts` | Issue sessions and check the current account before a protected request |
-| `lib/trips/` and `lib/maintenance.ts` | Keep changes to operational records consistent when requests overlap |
+| `pages/api/` | Handle HTTP methods, validate input, check roles, and return JSON with status codes |
+| `lib/auth.ts` | Issue session cookies, verify tokens, and look up the current account |
+| `lib/trips/` and `lib/maintenance.ts` | Update trip, service, and assignment records in transactions |
+| `lib/prisma.ts` and `lib/email.ts` | Connect to PostgreSQL through Prisma and send account email through EmailJS |
 | `prisma/` | Describe the database schema, version its changes, and generate local demo data |
-| `__tests__/` | Cover session behavior and real PostgreSQL transaction behavior |
+| `__tests__/` | Cover session behavior and verify trip transactions against PostgreSQL |
 
 A transaction is a group of database changes that must succeed together. If a dispatcher claims a vehicle and the driver claim fails, PostgreSQL rolls the vehicle claim back. A conditional write checks availability as part of the change itself, so two dispatchers cannot both claim the same available vehicle.
 
-The browser keeps the session in an HTTP-only cookie. JavaScript cannot read that cookie. The server checks the signature, looks up the account, and checks its current role and session version. A successful password reset increases the version and invalidates old sessions.
+The browser stores a signed session token in an HTTP-only cookie and includes it with API requests. The server verifies the token and checks the current account and session version. A successful password reset increases that version and invalidates older sessions.
 
 ## Checks
 
@@ -76,9 +86,12 @@ npm run build
 
 ## Screenshots
 
+The operations dashboard shows fleet availability, recent trips, shift notes, and recorded costs. These screenshots use the local demo fleet.
+
+![TransitOps operations dashboard in dark mode](docs/screenshots/dashboard-desktop.png)
+
 - **Dashboard preview** [Light](docs/screenshots/dashboard-preview-light.png) · [Dark](docs/screenshots/dashboard-preview-dark.png)
-- **Landing page** [Desktop](docs/screenshots/landing-desktop.png) · [Phone](docs/screenshots/landing-phone.png)
-- **Workspace** [Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
+- **On a phone** [Landing page](docs/screenshots/landing-phone.png) · [Dashboard](docs/screenshots/dashboard-phone.png) · [Dispatch](docs/screenshots/trips-phone.png)
 - **Sign-in** [Desktop](docs/screenshots/login-desktop.png) · [Phone](docs/screenshots/login-phone.png)
 
 See the [engineering audit and verification report](docs/engineering-audit.md) for decisions, validation, and known gaps.
