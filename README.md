@@ -2,6 +2,8 @@
 
 TransitOps is a fleet operations workspace for dispatchers, fleet managers, safety officers, finance analysts, and administrators. It keeps vehicle availability, driver assignments, trips, maintenance, fuel, expenses, and account invitations in one application.
 
+The public landing page previews the dashboard with sample fleet data. Workspace access is by invitation. [Open the live site](https://trytransitops.vercel.app).
+
 - **Dispatch** reserves a vehicle and a driver together. Completing a trip releases both and records the trip distance once.
 - **Fleet and safety** track the vehicle registry, driver licenses, and scheduled and active maintenance.
 - **Finance** records fuel and expenses and displays trends based on recorded revenue and costs. PDF and CSV exports are available where listed in the interface.
@@ -9,16 +11,21 @@ TransitOps is a fleet operations workspace for dispatchers, fleet managers, safe
 
 ## Run locally
 
-Use Node.js 24 LTS and PostgreSQL. Create an empty local PostgreSQL database named `transitops`, then run:
+Use Node.js 24 and PostgreSQL. Create an empty local PostgreSQL database named `transitops`, then copy the environment template and generate a signing secret.
 
 ```sh
 cp .env.example .env
 openssl rand -hex 32
+```
+
+Put the generated value in `JWT_SECRET` and set `DATABASE_URL` and `DIRECT_URL` in `.env` to your local database. The example credentials are placeholders. For a hosted database, use a direct connection for migrations and the runtime connection recommended by your provider.
+
+Install dependencies and apply the migrations after configuring `.env`.
+
+```sh
 npm ci
 npx prisma migrate deploy
 ```
-
-Before applying the migrations, put the generated value in `JWT_SECRET` and set `DATABASE_URL` and `DIRECT_URL` in `.env` to your local database. The example credentials are placeholders. On a hosted database, use a direct connection for migrations and the runtime connection recommended by your provider.
 
 To explore the example fleet, set `TRANSITOPS_DEMO_PASSWORD` to a password of at least 12 characters, then run `npm run seed` once on the empty local database. Sign in as `admin@transitops.in` with your chosen password. TransitOps loads the account’s assigned role after sign-in. The demo also creates manager, dispatcher, safety, and finance accounts at `@transitops.in` with the same password. For an unseeded installation, supply `TRANSITOPS_ADMIN_EMAIL` and `TRANSITOPS_ADMIN_PASSWORD` in your shell or local `.env` and run `npm run admin:create` against the intended database. The command does not change an existing account.
 
@@ -65,11 +72,14 @@ npm test
 npm run build
 ```
 
-`npm run ci` runs all five. Database tests are skipped unless `TRANSITOPS_TEST_DATABASE_URL` points to a disposable local PostgreSQL database with the migrations applied. CI provisions PostgreSQL and runs those tests. Use `npm run start` after a successful build.
+`npm run ci` runs all five checks. `npm run typecheck` generates Next.js declarations before running TypeScript, so it works on a fresh checkout before a dev server or build has run. To include the PostgreSQL integration tests, set `TRANSITOPS_TEST_DATABASE_URL` to a disposable local database with the migrations applied. GitHub Actions provisions that database and applies the migrations automatically. Use `npm run start` after a successful build.
 
 ## Screenshots
 
-[Desktop landing](docs/screenshots/landing-desktop.png) · [Phone landing](docs/screenshots/landing-phone.png) · [Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-phone.png) · [Desktop sign-in](docs/screenshots/login-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
+- **Dashboard preview** [Light](docs/screenshots/dashboard-preview-light.png) · [Dark](docs/screenshots/dashboard-preview-dark.png)
+- **Landing page** [Desktop](docs/screenshots/landing-desktop.png) · [Phone](docs/screenshots/landing-phone.png)
+- **Workspace** [Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
+- **Sign-in** [Desktop](docs/screenshots/login-desktop.png) · [Phone](docs/screenshots/login-phone.png)
 
 See the [engineering audit and verification report](docs/engineering-audit.md) for decisions, validation, and known gaps.
 
