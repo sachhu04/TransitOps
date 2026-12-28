@@ -48,8 +48,7 @@ export default function ForgotPassword() {
     >
       {sent ? (
         <AuthMessage>
-          If an account uses that address, you’ll receive a reset link. Check your spam folder if it
-          doesn’t arrive.
+          If an account uses that address, check its inbox and spam folder for a reset link.
         </AuthMessage>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">

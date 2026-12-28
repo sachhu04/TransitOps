@@ -31,10 +31,12 @@ export function CommandMenu() {
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} aria-label="Find a page">
-        <Search />
-        <span className="hidden sm:inline">Find a page</span>
-        <kbd className="ml-3 hidden text-xs text-muted-foreground lg:inline">Ctrl/⌘ K</kbd>
+      <Button variant="outline" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K Meta+K">
+        <Search aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only">Find a page</span>
+        <kbd aria-hidden="true" className="ml-3 hidden text-xs text-muted-foreground lg:inline">
+          Ctrl/⌘ K
+        </kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Find a page">
         <CommandInput placeholder="Search workspace pages" />
