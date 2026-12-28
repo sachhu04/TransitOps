@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Head from 'next/head';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { ArrowRight, Clock3, Download, Plus, Route, Truck, Wrench } from 'lucide-react';
@@ -152,14 +153,11 @@ export default function Dashboard() {
       <Head>
         <title>Dashboard | TransitOps</title>
       </Head>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Operations dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Fleet availability, trips and shift handoff.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        title="Operations dashboard"
+        description="Fleet availability, trips and shift handoff."
+      >
+        <PageActions>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="outline" className="h-10" disabled={!snapshot} />}
@@ -184,8 +182,8 @@ export default function Dashboard() {
               <Plus aria-hidden="true" /> New dispatch
             </Link>
           )}
-        </div>
-      </header>
+        </PageActions>
+      </PageHeader>
 
       <section aria-labelledby="fleet-snapshot" className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">

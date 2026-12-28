@@ -1,5 +1,6 @@
 import type { Driver, Vehicle } from '@prisma/client';
 import { RequestError } from '@/components/ui/request-error';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
@@ -198,18 +199,18 @@ export default function Trips() {
         <title>Trips & Dispatch | TransitOps</title>
       </Head>
 
-      <div className="space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Trips & Dispatch</h1>
-            <p className="text-sm text-muted-foreground">
-              Create new trips and monitor active dispatch operations.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-6">
+        <PageHeader
+          title="Trips & Dispatch"
+          description={
+            canCreate
+              ? 'Create trips and review open trips and history.'
+              : 'Review open trips and history.'
+          }
+        >
+          <PageActions>
             {canCreate && (
-              <a href="#dispatch" className={buttonVariants({ className: 'h-9' })}>
+              <a href="#dispatch" className={buttonVariants({ className: 'h-10' })}>
                 New dispatch
               </a>
             )}
@@ -217,12 +218,12 @@ export default function Trips() {
               variant="outline"
               onClick={handleExportPDF}
               disabled={!trips.length}
-              className="h-9"
+              className="h-10"
             >
-              <Download className="mr-2 h-4 w-4" /> Export PDF
+              <Download aria-hidden="true" /> Export PDF
             </Button>
-          </div>
-        </div>
+          </PageActions>
+        </PageHeader>
 
         <div
           className={cn(

@@ -4,9 +4,10 @@ import type { DashboardMetrics } from '@/lib/operations-types';
 import { fetchJson } from '@/lib/api-client';
 import React from 'react';
 import Head from 'next/head';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
-import { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,9 +15,27 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { exportToPDF } from '@/utils/pdfExport';
-import { Download, TrendingUp, Activity, DollarSign, Percent } from 'lucide-react';
+import { Download } from 'lucide-react';
 import useSWR from 'swr';
 import { Skeleton } from '@/components/ui/skeleton';
+
+type VehicleReport = {
+  id: string;
+  registration: string;
+  totalDistance: number;
+  fuelEfficiency: number;
+  fuelCost: number;
+  maintenanceCost: number;
+  operationalCost: number;
+  revenue: number;
+  roi: number | null;
+};
+
+const currency = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 2,
+});
 
 export default function Analytics() {
   const {
@@ -24,7 +43,7 @@ export default function Analytics() {
     isLoading: reportsLoading,
     error: reportError,
     mutate: refreshReports,
-  } = useSWR('/api/reports', fetchJson);
+  } = useSWR<VehicleReport[]>('/api/reports', fetchJson);
   const {
     data: dashboard,
     isLoading: dashLoading,
@@ -34,15 +53,14 @@ export default function Analytics() {
 
   const reports = Array.isArray(reportsData) ? reportsData : [];
 
-  const reportsWithRoi = reports.filter((report) => report.roi !== null);
-  const avgRoi =
-    reportsWithRoi.length > 0
-      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        reportsWithRoi.reduce((acc: number, r: any) => acc + r.roi, 0) / reportsWithRoi.length
-      : 0;
+  const roiValues = reports.flatMap(({ roi }) => (roi === null ? [] : [roi]));
+  const avgRoi = roiValues.length
+    ? roiValues.reduce((sum, roi) => sum + roi, 0) / roiValues.length
+    : null;
 
   const topCostliestVehicles = [...reports]
-    .sort((a, b) => (b.operationalCost || 0) - (a.operationalCost || 0))
+    .filter((vehicle) => vehicle.operationalCost > 0)
+    .sort((a, b) => b.operationalCost - a.operationalCost)
     .slice(0, 5);
 
   const handleExportCSV = () => {
@@ -53,7 +71,7 @@ export default function Analytics() {
       'Fuel Efficiency',
       'Fuel Cost',
       'Maintenance Cost',
-      'Operational Cost',
+      'Fuel and Maintenance Cost',
       'Revenue',
       'ROI',
     ];
@@ -81,6 +99,7 @@ export default function Analytics() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleExportPDF = () => {
@@ -95,12 +114,11 @@ export default function Analytics() {
         'Fuel Efficiency',
         'Fuel Cost',
         'Maint. Cost',
-        'Op. Cost',
+        'Fuel + Maint.',
         'Revenue',
         'ROI',
       ],
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: reports.map((r: any) => [
+      data: reports.map((r) => [
         r.registration,
         String(r.totalDistance || 0),
         String(r.fuelEfficiency || 0),
@@ -108,13 +126,34 @@ export default function Analytics() {
         `₹${r.maintenanceCost || 0}`,
         `₹${r.operationalCost || 0}`,
         `₹${r.revenue || 0}`,
-        `${r.roi ?? '—'}%`,
+        r.roi === null ? '—' : `${r.roi.toFixed(1)}%`,
       ]),
     });
   };
 
-  const bentoCardStyle =
-    'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
+  const summary = [
+    {
+      label: 'Fuel efficiency',
+      value: dashboard ? `${dashboard.fuelEfficiency.toFixed(1)} km/l` : 'Unavailable',
+      loading: dashLoading,
+    },
+    {
+      label: 'Vehicles on trips',
+      value: dashboard ? `${dashboard.fleetUtilization.toFixed(0)}%` : 'Unavailable',
+      loading: dashLoading,
+    },
+    {
+      label: 'Fuel and maintenance cost',
+      value: dashboard ? currency.format(dashboard.operationalCost) : 'Unavailable',
+      loading: dashLoading,
+    },
+    {
+      label: 'Average vehicle ROI',
+      value: avgRoi === null ? 'Unavailable' : `${avgRoi.toFixed(1)}%`,
+      loading: reportsLoading,
+      detail: 'Based on recorded revenue, fuel, maintenance, and acquisition cost',
+    },
+  ];
 
   return (
     <>
@@ -122,154 +161,96 @@ export default function Analytics() {
         <title>Reports & Analytics | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
+      <div className="space-y-6">
+        <PageHeader
+          title="Reports & Analytics"
+          description="Review recorded fleet costs, fuel efficiency, and vehicle returns."
+        >
+          <PageActions>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="outline" className="h-10" disabled={!reports.length} />}
+              >
+                <Download aria-hidden="true" /> Export report
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={handleExportCSV}>Export as CSV</DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportPDF}>Export as PDF</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </PageActions>
+        </PageHeader>
+
         {(reportError || metricsError) && (
           <RequestError
             message="Could not load all analytics data."
             retry={() => void Promise.all([refreshReports(), refreshMetrics()])}
           />
         )}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Reports & Analytics</h1>
-            <p className="text-sm text-muted-foreground">
-              Comprehensive insights into fleet performance and costs.
-            </p>
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger className={buttonVariants({ variant: 'outline' }) + ' gap-2'}>
-              <Download className="h-4 w-4" /> Export Report
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleExportCSV}>Export as CSV</DropdownMenuItem>
-              <DropdownMenuItem onClick={handleExportPDF}>Export as PDF</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-2">
-          <Card className={bentoCardStyle}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Fuel Efficiency
-              </CardTitle>
-              <Activity className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold tracking-tight">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-24" />
-                ) : (
-                  `${dashboard?.fuelEfficiency?.toFixed(1) || '0.0'} km/l`
-                )}
+        <section
+          aria-labelledby="analytics-summary"
+          className="overflow-hidden rounded-xl border bg-card"
+        >
+          <h2 id="analytics-summary" className="border-b px-4 py-4 font-semibold sm:px-5">
+            Fleet metrics
+          </h2>
+          <dl
+            aria-busy={dashLoading || reportsLoading}
+            className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4"
+          >
+            {summary.map(({ label, value, loading, detail }) => (
+              <div key={label} className="min-w-0 bg-card px-4 py-3 sm:px-5">
+                <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+                <dd className="mt-1">
+                  {loading ? (
+                    <Skeleton className="h-6 w-16" />
+                  ) : (
+                    <span className="text-lg font-semibold break-words tabular-nums">{value}</span>
+                  )}
+                  {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
+                </dd>
               </div>
-            </CardContent>
-          </Card>
+            ))}
+          </dl>
+        </section>
 
-          <Card className={bentoCardStyle}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Fleet Utilization
-              </CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold tracking-tight">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-16" />
-                ) : (
-                  `${dashboard?.fleetUtilization?.toFixed(0) || '0'}%`
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className={bentoCardStyle}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Operational Cost
-              </CardTitle>
-              <DollarSign className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold tracking-tight">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-24" />
-                ) : (
-                  `₹${(dashboard?.operationalCost || 0).toLocaleString()}`
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className={bentoCardStyle}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Vehicle ROI
-              </CardTitle>
-              <Percent className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold tracking-tight">
-                {reportsLoading ? <Skeleton className="h-8 w-16" /> : `${avgRoi.toFixed(1)}%`}
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                (Rev − (Maint + Fuel)) / Acq Cost
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <FinanceTrend period="months" />
 
-          <Card className={bentoCardStyle}>
+          <Card>
             <CardHeader>
-              <CardTitle className="text-base font-semibold">Top Costliest Vehicles</CardTitle>
-              <CardDescription>Vehicles with highest operational cost</CardDescription>
+              <CardTitle>
+                <h2>Highest vehicle costs</h2>
+              </CardTitle>
+              <CardDescription>Ranked by recorded fuel and maintenance cost.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {reportsLoading ? (
-                  Array(5)
-                    .fill(0)
-                    .map((_, i) => (
-                      <div
-                        key={`skel-cost-${i}`}
-                        className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border border-border"
-                      >
-                        <div className="flex flex-col gap-2">
-                          <Skeleton className="h-4 w-20" />
-                          <Skeleton className="h-3 w-16" />
-                        </div>
-                        <Skeleton className="h-6 w-16 rounded-md" />
-                      </div>
-                    ))
-                ) : topCostliestVehicles.length > 0 ? (
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  topCostliestVehicles.map((vehicle: any) => (
-                    <div
+              {reportsLoading ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading vehicle costs…
+                </p>
+              ) : topCostliestVehicles.length ? (
+                <ol className="divide-y">
+                  {topCostliestVehicles.map((vehicle) => (
+                    <li
                       key={vehicle.id}
-                      className="flex items-center justify-between p-3 bg-muted/30 rounded-lg border border-border"
+                      className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm"
                     >
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold uppercase">{vehicle.registration}</span>
-                        <span className="text-xs text-muted-foreground">
-                          ₹{vehicle.operationalCost?.toLocaleString() || 0}
-                        </span>
-                      </div>
-                      <div className="text-xs font-semibold text-destructive bg-destructive/10 px-2 py-1 rounded-md">
-                        High Cost
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground text-center py-4">
-                    No data available.
-                  </p>
-                )}
-              </div>
+                      <span className="font-medium">{vehicle.registration}</span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {currency.format(vehicle.operationalCost)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {reportError
+                    ? 'Vehicle costs are unavailable.'
+                    : 'No vehicle costs recorded yet.'}
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>

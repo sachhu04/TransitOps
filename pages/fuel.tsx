@@ -1,6 +1,7 @@
 import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import { Plus, Download } from 'lucide-react';
 import { exportToPDF } from '@/utils/pdfExport';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -273,14 +274,18 @@ export default function FuelExpenses() {
       </Head>
 
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Fuel & Expenses</h1>
-            <p className="text-muted-foreground">Financial overview of fleet operations.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleExportPDF} disabled={!fuelLogs.length}>
-              <Download className="mr-2 h-4 w-4" /> Export PDF
+        <PageHeader
+          title="Fuel & Expenses"
+          description="Record fuel and expenses, and review costs by trip."
+        >
+          <PageActions>
+            <Button
+              variant="outline"
+              onClick={handleExportPDF}
+              disabled={!fuelLogs.length}
+              className="h-10"
+            >
+              <Download aria-hidden="true" /> Export fuel logs
             </Button>
 
             <Dialog
@@ -292,8 +297,8 @@ export default function FuelExpenses() {
                 }
               }}
             >
-              <DialogTrigger render={<Button variant="default" />}>
-                <Plus className="mr-2 h-4 w-4" /> Log Fuel
+              <DialogTrigger render={<Button className="h-10" />}>
+                <Plus aria-hidden="true" /> Log fuel
               </DialogTrigger>
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
                 <DialogHeader>
@@ -390,12 +395,12 @@ export default function FuelExpenses() {
                 }
               }}
             >
-              <DialogTrigger render={<Button variant="outline" />}>
-                <Plus className="mr-2 h-4 w-4" /> Add Expense
+              <DialogTrigger render={<Button variant="outline" className="h-10" />}>
+                <Plus aria-hidden="true" /> Add expense
               </DialogTrigger>
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
                 <DialogHeader>
-                  <DialogTitle>Add Expense</DialogTitle>
+                  <DialogTitle>Add expense</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleExpenseSubmit} className="space-y-4">
                   {expenseError && (
@@ -509,8 +514,8 @@ export default function FuelExpenses() {
                 </form>
               </DialogContent>
             </Dialog>
-          </div>
-        </div>
+          </PageActions>
+        </PageHeader>
 
         <Card>
           <CardHeader>

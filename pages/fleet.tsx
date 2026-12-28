@@ -3,6 +3,7 @@ import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import {
   useReactTable,
   getCoreRowModel,
@@ -411,24 +412,31 @@ export default function Fleet() {
         <title>Fleet | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Vehicle Registry</h1>
-            <p className="text-sm text-muted-foreground">Manage and track your entire fleet.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleExportPDF} disabled={!vehicles?.length}>
-              <Download className="mr-2 h-4 w-4" /> Export PDF
+      <div className="space-y-6">
+        <PageHeader
+          title="Vehicle Registry"
+          description={
+            canManageVehicles
+              ? 'Manage vehicle records and availability.'
+              : 'View vehicle records and availability.'
+          }
+        >
+          <PageActions>
+            <Button
+              variant="outline"
+              onClick={handleExportPDF}
+              disabled={!vehicles?.length}
+              className="h-10"
+            >
+              <Download aria-hidden="true" /> Export PDF
             </Button>
             {canManageVehicles && (
-              <Button onClick={handleOpenAddDialog}>
-                <Plus className="mr-2 h-4 w-4" /> Add Vehicle
+              <Button onClick={handleOpenAddDialog} className="h-10">
+                <Plus aria-hidden="true" /> Add vehicle
               </Button>
             )}
-          </div>
-        </div>
+          </PageActions>
+        </PageHeader>
 
         <Card className="p-0 border-0 shadow-sm sm:border sm:p-1 overflow-hidden bg-card">
           <div className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-border">

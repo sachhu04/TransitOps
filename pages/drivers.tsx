@@ -4,6 +4,7 @@ import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
+import { PageActions, PageHeader } from '@/components/layout/PageHeader';
 import { Plus, Search, MoreVertical, ShieldAlert, Download } from 'lucide-react';
 import useSWR from 'swr';
 import { exportToPDF } from '@/utils/pdfExport';
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,10 +77,12 @@ export default function Drivers() {
 
   const queryUrl = `/api/drivers?search=${encodeURIComponent(search)}&status=${statusFilter}&sort=${sortBy}`;
   const { data: drivers, mutate, error, isLoading } = useSWR<DriverRecord[]>(queryUrl, fetchJson);
-  const { data: dashboardData, isLoading: dashLoading } = useSWR<DashboardMetrics>(
-    '/api/dashboard',
-    fetchJson
-  );
+  const {
+    data: dashboardData,
+    error: summaryError,
+    isLoading: dashLoading,
+    mutate: refreshSummary,
+  } = useSWR<DashboardMetrics>('/api/dashboard', fetchJson);
   const displayDrivers = Array.isArray(drivers) ? drivers : [];
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -209,27 +212,29 @@ export default function Drivers() {
     });
   };
 
-  const bentoCardStyle =
-    'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
-
   return (
     <>
       <Head>
         <title>Drivers | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Driver Directory</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage your driving staff and monitor safety scores.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleExportPDF}>
-              <Download className="mr-2 h-4 w-4" /> Export PDF
+      <div className="space-y-6">
+        <PageHeader
+          title="Driver Directory"
+          description={
+            canEditDriver
+              ? 'Manage driver records, license expiry, and safety scores.'
+              : 'View driver records, license expiry, and safety scores.'
+          }
+        >
+          <PageActions>
+            <Button
+              variant="outline"
+              onClick={handleExportPDF}
+              disabled={!drivers?.length}
+              className="h-10"
+            >
+              <Download aria-hidden="true" /> Export PDF
             </Button>
             {canAddDriver && (
               <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
@@ -247,6 +252,7 @@ export default function Drivers() {
                           status: 'AVAILABLE',
                         })
                       }
+                      className="h-10"
                     />
                   }
                 >
@@ -362,79 +368,48 @@ export default function Drivers() {
                 </DialogContent>
               </Dialog>
             )}
-          </div>
-        </div>
+          </PageActions>
+        </PageHeader>
 
-        <div className="grid gap-4 md:grid-cols-5">
-          <Card className={bentoCardStyle}>
-            <CardHeader className="pb-2 space-y-0">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Drivers
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight">
-                {dashLoading ? <Skeleton className="h-8 w-12" /> : dashboardData?.totalDrivers || 0}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className={bentoCardStyle}>
-            <CardHeader className="pb-2 space-y-0">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Available</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-success">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-12" />
-                ) : (
-                  dashboardData?.availableDrivers || 0
-                )}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className={bentoCardStyle}>
-            <CardHeader className="pb-2 space-y-0">
-              <CardTitle className="text-sm font-medium text-muted-foreground">On Trip</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-info">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-12" />
-                ) : (
-                  dashboardData?.driversOnDuty || 0
-                )}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className={bentoCardStyle}>
-            <CardHeader className="pb-2 space-y-0">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Off Duty</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-muted-foreground">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-12" />
-                ) : (
-                  dashboardData?.offDutyDrivers || 0
-                )}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className={bentoCardStyle}>
-            <CardHeader className="pb-2 space-y-0">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Suspended</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold tracking-tight text-destructive">
-                {dashLoading ? (
-                  <Skeleton className="h-8 w-12" />
-                ) : (
-                  dashboardData?.suspendedDrivers || 0
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <section
+          aria-labelledby="driver-summary"
+          className="overflow-hidden rounded-xl border bg-card"
+        >
+          <h2 id="driver-summary" className="border-b px-4 py-4 font-semibold sm:px-5">
+            Driver availability
+          </h2>
+          {summaryError && !dashboardData ? (
+            <div className="p-4">
+              <RequestError
+                message="Could not load driver totals."
+                retry={() => void refreshSummary()}
+              />
+            </div>
+          ) : (
+            <dl
+              aria-busy={dashLoading}
+              className="grid grid-cols-2 gap-px bg-border min-[540px]:grid-cols-5"
+            >
+              {[
+                { label: 'Total drivers', value: dashboardData?.totalDrivers },
+                { label: 'Available', value: dashboardData?.availableDrivers },
+                { label: 'On trip', value: dashboardData?.driversOnDuty },
+                { label: 'Off duty', value: dashboardData?.offDutyDrivers },
+                { label: 'Suspended', value: dashboardData?.suspendedDrivers },
+              ].map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="bg-card px-4 py-3 first:col-span-2 min-[540px]:first:col-span-1"
+                >
+                  <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    {dashLoading ? <Skeleton className="h-6 w-10" /> : value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_minmax(0,10rem)]">
           <div className="space-y-1.5">
@@ -561,7 +536,9 @@ export default function Drivers() {
               return (
                 <Card
                   key={driver.id}
-                  className={`overflow-hidden ${bentoCardStyle} ${driver.status === 'SUSPENDED' || expired ? 'border-destructive/50' : ''}`}
+                  className={
+                    driver.status === 'SUSPENDED' || expired ? 'border-destructive/50' : undefined
+                  }
                 >
                   <CardContent className="p-0">
                     <div className="p-6">

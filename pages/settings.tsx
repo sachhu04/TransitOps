@@ -4,6 +4,7 @@ import { fetchJson } from '@/lib/api-client';
 import type { SessionUser } from '@/lib/auth';
 import useSWR from 'swr';
 import Head from 'next/head';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { roleLabel } from '@/components/layout/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -123,18 +124,15 @@ export default function Settings() {
         <title>Settings | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-            <p className="text-sm text-muted-foreground">
-              {user.role === 'ADMIN'
-                ? 'View your account details and manage team access.'
-                : 'View your account details and assigned role.'}
-            </p>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Settings"
+          description={
+            user.role === 'ADMIN'
+              ? 'View your account details and manage team access.'
+              : 'View your account details and assigned role.'
+          }
+        />
 
         <Tabs defaultValue="general" className="space-y-6">
           <TabsList>

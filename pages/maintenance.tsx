@@ -1,4 +1,5 @@
 import { RequestError } from '@/components/ui/request-error';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React from 'react';
@@ -140,30 +141,26 @@ export default function Maintenance() {
     });
   };
 
-  const bentoCardStyle =
-    'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
-
   return (
     <>
       <Head>
         <title>Maintenance | TransitOps</title>
       </Head>
 
-      <div className="space-y-6 p-1">
-        {/* Classy Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-bold tracking-tight">Maintenance & Repairs</h1>
-            <p className="text-sm text-muted-foreground">
-              Schedule service and view vehicle maintenance history.
-            </p>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Maintenance & Repairs"
+          description={
+            canManage
+              ? 'Schedule service and review vehicle maintenance history.'
+              : 'Review vehicle maintenance history.'
+          }
+        />
 
         <div className="grid items-start gap-5 xl:grid-cols-3">
           {/* Left Panel - Schedule Form */}
           {canManage && (
-            <Card className={`flex min-w-0 flex-col xl:col-span-1 ${bentoCardStyle}`}>
+            <Card className="min-w-0 xl:col-span-1">
               <CardHeader className="bg-muted/30 border-b border-border pb-4">
                 <CardTitle>Schedule Service</CardTitle>
                 <CardDescription>
@@ -314,13 +311,7 @@ export default function Maintenance() {
           )}
 
           {/* Right Panel - Service History */}
-          <Card
-            className={cn(
-              'flex min-w-0 flex-col',
-              bentoCardStyle,
-              canManage ? 'xl:col-span-2' : 'xl:col-span-3'
-            )}
-          >
+          <Card className={cn('min-w-0', canManage ? 'xl:col-span-2' : 'xl:col-span-3')}>
             <CardHeader className="border-b flex flex-wrap items-start justify-between gap-3 pb-4">
               <div>
                 <CardTitle>Service History</CardTitle>
