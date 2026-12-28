@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { ArrowLeft, Map } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { BrandLink } from '@/components/layout/BrandLink';
 import { ModeToggle } from '@/components/mode-toggle';
 import { cn } from '@/lib/utils';
 
@@ -45,19 +46,11 @@ export default function AuthLayout({
       </Head>
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link
-            href="/login"
-            className="flex items-center gap-2.5 rounded-md font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-          >
-            <span className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground">
-              <Map aria-hidden="true" className="size-4" />
-            </span>
-            TransitOps
-          </Link>
+          <BrandLink />
           <ModeToggle />
         </div>
       </header>
-      <main className="flex flex-1 items-start justify-center px-5 py-10 sm:items-center sm:py-16">
+      <main className="flex flex-1 items-start justify-center px-5 py-10 sm:items-center sm:py-16 motion-safe:animate-page-enter">
         <section
           aria-labelledby="auth-heading"
           className="w-full max-w-[28rem] sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-8 sm:shadow-sm"

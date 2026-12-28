@@ -11,7 +11,7 @@ import { ThemeProvider } from 'next-themes';
 const sessionCache = { provider: () => new Map() };
 
 export default function App({ Component, pageProps, router }: AppProps) {
-  // Do not use the layout for authentication pages
+  // The public home and account pages render outside the workspace shell.
   const isPublicPage = [
     '/',
     '/404',
