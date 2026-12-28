@@ -60,7 +60,7 @@ export default function TopNav({
         <Button
           variant="ghost"
           size="icon"
-          className="md:hidden"
+          className="lg:hidden"
           ref={menuTrigger}
           onClick={onMenuClick}
           aria-label="Open workspace navigation"

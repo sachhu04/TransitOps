@@ -15,7 +15,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-sidebar md:flex">
+      <aside className="hidden w-60 shrink-0 border-r border-border bg-sidebar lg:flex">
         <Sidebar />
       </aside>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -34,7 +34,11 @@ export default function Layout({ children }: { children: ReactNode }) {
           menuOpen={menuOpen}
           onMenuClick={() => setMenuOpen(true)}
         />
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto p-4 md:p-7">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 lg:p-6"
+        >
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>

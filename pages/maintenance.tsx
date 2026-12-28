@@ -34,7 +34,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 export default function Maintenance() {
   const user = useSessionUser();
   const canManage = ['ADMIN', 'FLEET_MANAGER'].includes(user.role);
-  const { data: vehiclesData } = useSWR(canManage ? '/api/vehicles' : null, fetchJson);
+  const {
+    data: vehiclesData,
+    error: vehiclesError,
+    mutate: refreshVehicles,
+  } = useSWR<{ id: string; registration: string; type: string; status: string }[]>(
+    canManage ? '/api/vehicles' : null,
+    fetchJson
+  );
   const {
     data: logsData,
     mutate: mutateLogs,
@@ -50,10 +57,12 @@ export default function Maintenance() {
   const [technician, setTechnician] = React.useState('');
   const [cost, setCost] = React.useState('');
   const [date, setDate] = React.useState('');
-  const [status, setStatus] = React.useState('IN_PROGRESS');
+  const [status, setStatus] = React.useState('SCHEDULED');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const handleSave = async () => {
+  const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSubmitting) return;
     if (!selectedVehicle || !service || !technician || !cost || !date) {
       toast.error('Please fill in all required fields.');
       return;
@@ -86,9 +95,9 @@ export default function Maintenance() {
       setTechnician('');
       setCost('');
       setDate('');
-      setStatus('IN_PROGRESS');
+      setStatus('SCHEDULED');
 
-      mutateLogs(); // Refresh logs
+      void Promise.all([mutateLogs(), refreshVehicles()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to save record.');
     } finally {
@@ -107,7 +116,7 @@ export default function Maintenance() {
       });
       if (!res.ok) throw new Error((await res.json()).message ?? 'Failed to update status');
       toast.success('Status updated successfully!');
-      mutateLogs();
+      void Promise.all([mutateLogs(), refreshVehicles()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to update status.');
     }
@@ -140,7 +149,7 @@ export default function Maintenance() {
         <title>Maintenance | TransitOps</title>
       </Head>
 
-      <div className="flex-1 space-y-8 p-1 sm:p-4 h-[calc(100vh-140px)] flex flex-col">
+      <div className="space-y-6 p-1">
         {/* Classy Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
           <div className="space-y-1.5">
@@ -151,27 +160,38 @@ export default function Maintenance() {
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6 flex-1 min-h-0">
+        <div className="grid items-start gap-5 xl:grid-cols-3">
           {/* Left Panel - Schedule Form */}
           {canManage && (
-            <Card
-              className={`flex flex-col h-full overflow-hidden border-border shadow-sm lg:col-span-1 ${bentoCardStyle}`}
-            >
+            <Card className={`flex min-w-0 flex-col xl:col-span-1 ${bentoCardStyle}`}>
               <CardHeader className="bg-muted/30 border-b border-border pb-4">
                 <CardTitle>Schedule Service</CardTitle>
                 <CardDescription>
                   Log a new maintenance record or schedule an upcoming service.
                 </CardDescription>
               </CardHeader>
-              <div className="overflow-y-auto flex-1 p-6 space-y-6">
+              <form
+                id="maintenance-form"
+                onSubmit={handleSave}
+                className="space-y-4 px-4 py-1 sm:px-5"
+              >
+                {vehiclesError && (
+                  <RequestError
+                    message="Could not load vehicles."
+                    retry={() => void refreshVehicles()}
+                  />
+                )}
+
                 <div className="space-y-2">
-                  <Label>Vehicle</Label>
+                  <Label htmlFor="service-vehicle">Vehicle</Label>
                   <Popover open={vehicleOpen} onOpenChange={setVehicleOpen}>
                     <PopoverTrigger
                       render={
                         <Button
                           variant="outline"
                           role="combobox"
+                          id="service-vehicle"
+                          aria-label="Vehicle"
                           aria-expanded={vehicleOpen}
                           className={cn(
                             'w-full justify-between',
@@ -181,9 +201,7 @@ export default function Maintenance() {
                       }
                     >
                       {selectedVehicle
-                        ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                          vehicles.find((v: Record<string, any>) => v.id === selectedVehicle)
-                            ?.registration
+                        ? vehicles.find((vehicle) => vehicle.id === selectedVehicle)?.registration
                         : 'Search vehicle...'}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </PopoverTrigger>
@@ -193,8 +211,7 @@ export default function Maintenance() {
                         <CommandList>
                           <CommandEmpty>No vehicle found.</CommandEmpty>
                           <CommandGroup>
-                            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                            {vehicles.map((v: Record<string, any>) => (
+                            {vehicles.map((v) => (
                               <CommandItem
                                 key={v.id}
                                 value={v.registration + ' ' + v.type}
@@ -219,24 +236,32 @@ export default function Maintenance() {
                   </Popover>
                 </div>
                 <div className="space-y-2">
-                  <Label>Service Type</Label>
+                  <Label htmlFor="service-service">Service type</Label>
                   <Input
+                    id="service-service"
+                    required
                     placeholder="e.g. Oil Change, Brake Inspection"
                     value={service}
                     onChange={(e) => setService(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Technician / Shop</Label>
+                  <Label htmlFor="service-technician">Technician or shop</Label>
                   <Input
+                    id="service-technician"
+                    required
                     placeholder="Name of technician or external shop"
                     value={technician}
                     onChange={(e) => setTechnician(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Estimated Cost</Label>
+                  <Label htmlFor="service-cost">Cost (₹)</Label>
                   <Input
+                    id="service-cost"
+                    required
+                    min="0"
+                    step="0.01"
                     type="number"
                     placeholder="₹0.00"
                     value={cost}
@@ -244,25 +269,44 @@ export default function Maintenance() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Date</Label>
-                  <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  <Label htmlFor="service-date">Service date</Label>
+                  <Input
+                    id="service-date"
+                    required
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
                 </div>
                 <div className="space-y-2">
-                  <Label>Status</Label>
-                  <Select value={status} onValueChange={(val) => setStatus(val || 'IN_PROGRESS')}>
-                    <SelectTrigger>
+                  <Label htmlFor="service-status">Status</Label>
+                  <Select
+                    items={{
+                      SCHEDULED: 'Scheduled',
+                      IN_PROGRESS: 'In progress (vehicle in shop)',
+                      COMPLETED: 'Completed',
+                    }}
+                    value={status}
+                    onValueChange={(val) => setStatus(val || 'SCHEDULED')}
+                  >
+                    <SelectTrigger id="service-status">
                       <SelectValue placeholder="Select status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="IN_PROGRESS">Active (In Shop)</SelectItem>
+                      <SelectItem value="IN_PROGRESS">In progress (vehicle in shop)</SelectItem>
                       <SelectItem value="SCHEDULED">Scheduled</SelectItem>
                       <SelectItem value="COMPLETED">Completed</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-              <div className="p-6 border-t border-border bg-muted/10 space-y-3">
-                <Button className="w-full" onClick={handleSave} disabled={isSubmitting}>
+              </form>
+              <div className="border-t px-4 pt-4 sm:px-5">
+                <Button
+                  className="h-10 w-full"
+                  type="submit"
+                  form="maintenance-form"
+                  disabled={isSubmitting}
+                >
                   {isSubmitting ? 'Saving...' : 'Save Record'}
                 </Button>
               </div>
@@ -272,21 +316,21 @@ export default function Maintenance() {
           {/* Right Panel - Service History */}
           <Card
             className={cn(
-              'flex flex-col h-full overflow-hidden border-border shadow-sm bg-muted/10',
+              'flex min-w-0 flex-col',
               bentoCardStyle,
-              user?.role === 'FINANCIAL_ANALYST' ? 'lg:col-span-3' : 'lg:col-span-2'
+              canManage ? 'xl:col-span-2' : 'xl:col-span-3'
             )}
           >
-            <CardHeader className="bg-muted/30 border-b border-border pb-4 flex flex-row items-center justify-between">
+            <CardHeader className="border-b flex flex-wrap items-start justify-between gap-3 pb-4">
               <div>
                 <CardTitle>Service History</CardTitle>
                 <CardDescription>Recent maintenance logs across the fleet.</CardDescription>
               </div>
-              <Button variant="outline" size="sm" onClick={handleExportPDF}>
+              <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!logs.length}>
                 <Download className="mr-2 h-4 w-4" /> Export PDF
               </Button>
             </CardHeader>
-            <div className="overflow-y-auto flex-1 p-6">
+            <div className="px-4 py-1 sm:px-5">
               <div className="relative border-l-2 border-muted ml-3 space-y-8 pb-4">
                 {logsError ? (
                   <RequestError
@@ -326,7 +370,7 @@ export default function Maintenance() {
                       </div>
 
                       <div className="bg-card border border-border p-4 rounded-xl shadow-sm">
-                        <div className="flex justify-between items-start mb-2">
+                        <div className="mb-2 flex flex-wrap justify-between gap-2">
                           <div>
                             <h4 className="font-semibold">{log.service}</h4>
                             <p className="text-sm text-primary font-medium">
@@ -341,11 +385,11 @@ export default function Maintenance() {
                           </div>
                         </div>
                         <Separator className="my-2" />
-                        <div className="flex justify-between items-center text-xs pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                           <span className="text-muted-foreground">
                             Technician: {log.technician || 'N/A'}
                           </span>
-                          <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span
                               className={`font-medium ${
                                 log.status === 'COMPLETED'

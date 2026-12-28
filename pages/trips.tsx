@@ -1,4 +1,4 @@
-import type { Driver, Trip, Vehicle } from '@prisma/client';
+import type { Driver, Vehicle } from '@prisma/client';
 import { RequestError } from '@/components/ui/request-error';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
@@ -7,9 +7,9 @@ import Head from 'next/head';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { MapPin, Package, Truck, Users, Check, ChevronsUpDown, Download } from 'lucide-react';
+import { MapPin, Package, Check, ChevronsUpDown, Download } from 'lucide-react';
 import { exportToPDF } from '@/utils/pdfExport';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -25,23 +25,30 @@ import {
 import useSWR from 'swr';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TripBoard, type BoardTrip, type TripAction } from '@/components/trips/TripBoard';
+import Link from 'next/link';
 
-const tripSchema = z.object({
-  source: z.string().min(1, 'Source is required'),
-  destination: z.string().min(1, 'Destination is required'),
-  vehicleId: z.string().min(1, 'Vehicle is required'),
-  driverId: z.string().min(1, 'Driver is required'),
-  cargo: z.string().min(1, 'Cargo details are required'),
-  weight: z.number({ message: 'Enter a weight' }).positive('Weight must be positive'),
-  distance: z.number({ message: 'Enter a distance' }).positive('Distance must be positive'),
-  departure: z.string().min(1, 'Enter a departure time'),
-  arrival: z.string().min(1, 'Enter an arrival time'),
-});
+const tripSchema = z
+  .object({
+    source: z.string().min(1, 'Source is required'),
+    destination: z.string().min(1, 'Destination is required'),
+    vehicleId: z.string().min(1, 'Vehicle is required'),
+    driverId: z.string().min(1, 'Driver is required'),
+    cargo: z.string().min(1, 'Cargo details are required'),
+    weight: z.number({ message: 'Enter a weight' }).positive('Weight must be positive'),
+    distance: z.number({ message: 'Enter a distance' }).positive('Distance must be positive'),
+    departure: z.string().min(1, 'Enter a departure time'),
+    arrival: z.string().min(1, 'Enter an arrival time'),
+  })
+  .refine(
+    ({ departure, arrival }) => !departure || !arrival || new Date(arrival) > new Date(departure),
+    {
+      path: ['arrival'],
+      message: 'Estimated arrival must be after departure',
+    }
+  );
 
 type TripFormValues = z.infer<typeof tripSchema>;
 
@@ -90,14 +97,7 @@ export default function Trips() {
     mutate: mutateTrips,
     isLoading: tripsLoading,
     error: tripsError,
-  } = useSWR<
-    (Omit<Trip, 'scheduledDeparture' | 'estimatedArrival'> & {
-      scheduledDeparture: string;
-      estimatedArrival: string;
-      vehicle: Pick<Vehicle, 'registration'>;
-      driver: Pick<Driver, 'name'>;
-    })[]
-  >('/api/trips', fetchJson);
+  } = useSWR<BoardTrip[]>('/api/trips', fetchJson);
 
   const refreshDispatch = () => {
     void Promise.all([mutateTrips(), refreshVehicles(), refreshDrivers()]);
@@ -146,10 +146,7 @@ export default function Trips() {
     setIsSubmitting(false);
   };
 
-  const handleUpdateTripStatus = async (
-    tripId: string,
-    newStatus: 'DISPATCHED' | 'COMPLETED' | 'CANCELLED'
-  ) => {
+  const handleUpdateTripStatus = async (tripId: string, newStatus: TripAction) => {
     setUpdatingTripId(tripId);
     try {
       const res = await fetch(`/api/trips/${tripId}/status`, {
@@ -179,13 +176,6 @@ export default function Trips() {
     }
   };
 
-  const activeTrips = trips
-    .filter((t) => t.status === 'DISPATCHED' || t.status === 'ASSIGNED' || t.status === 'DRAFT')
-    .slice(0, 5);
-  const pastTrips = trips
-    .filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED')
-    .slice(0, 10);
-
   const handleExportPDF = () => {
     if (!trips || trips.length === 0) return;
     exportToPDF({
@@ -203,9 +193,6 @@ export default function Trips() {
     });
   };
 
-  const bentoCardStyle =
-    'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
-
   return (
     <>
       <Head>
@@ -221,21 +208,44 @@ export default function Trips() {
               Create new trips and monitor active dispatch operations.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleExportPDF}>
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreate && (
+              <Link href="#dispatch" className={buttonVariants({ className: 'h-9' })}>
+                New dispatch
+              </Link>
+            )}
+            <Button
+              variant="outline"
+              onClick={handleExportPDF}
+              disabled={!trips.length}
+              className="h-9"
+            >
               <Download className="mr-2 h-4 w-4" /> Export PDF
             </Button>
           </div>
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-2">
-          {/* Left Panel - Creation Form */}
-          {canCreate ? (
-            <Card className={`flex flex-col border-border shadow-sm ${bentoCardStyle}`}>
+        <div
+          className={cn(
+            'grid items-start gap-5',
+            canCreate && 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]'
+          )}
+        >
+          <TripBoard
+            trips={trips}
+            isLoading={tripsLoading}
+            hasError={Boolean(tripsError)}
+            retry={() => void mutateTrips()}
+            onUpdate={canCreate ? handleUpdateTripStatus : undefined}
+            updatingTripId={updatingTripId}
+          />
+          {canCreate && (
+            <Card id="dispatch" className="min-w-0 scroll-mt-4">
               <CardHeader className="bg-muted/30 border-b border-border pb-4">
                 <CardTitle>Create New Trip</CardTitle>
                 <CardDescription>
-                  Enter trip details to assign a vehicle and driver.
+                  Enter a route and choose an available vehicle and driver. Times use your device’s
+                  time zone.
                 </CardDescription>
               </CardHeader>
               <div className="p-4 sm:p-6">
@@ -491,234 +501,7 @@ export default function Trips() {
                 </Button>
               </div>
             </Card>
-          ) : (
-            <Card className="flex flex-col items-center justify-center border-border bg-muted/30">
-              <CardTitle className="text-muted-foreground mb-2">Permission Denied</CardTitle>
-              <CardDescription>You do not have permission to dispatch trips.</CardDescription>
-            </Card>
           )}
-
-          {/* Right Panel - Dispatch Board & History */}
-          <Card
-            className={cn(
-              'flex flex-col border-border shadow-sm bg-muted/10',
-              bentoCardStyle,
-              canCreate ? '' : 'lg:col-span-2'
-            )}
-          >
-            <CardHeader className="bg-muted/30 border-b border-border pb-4">
-              <CardTitle>Dispatch Operations</CardTitle>
-              <CardDescription>Monitor active operations and past history.</CardDescription>
-            </CardHeader>
-            <div className="flex flex-1 flex-col p-4 sm:p-6">
-              <Tabs defaultValue="active" className="flex flex-col">
-                <TabsList className="grid w-full grid-cols-2 mb-4 shrink-0">
-                  <TabsTrigger value="active">Active Trips</TabsTrigger>
-                  <TabsTrigger value="history">History</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="active" className="space-y-4">
-                  {tripsError ? (
-                    <RequestError
-                      message="Could not load trips."
-                      retry={() => void mutateTrips()}
-                    />
-                  ) : tripsLoading ? (
-                    Array(3)
-                      .fill(0)
-                      .map((_, i) => (
-                        <div
-                          key={`skel-active-${i}`}
-                          className="bg-card p-4 rounded-xl border border-border shadow-sm space-y-4"
-                        >
-                          <Skeleton className="h-6 w-1/3" />
-                          <Skeleton className="h-16 w-full" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      ))
-                  ) : activeTrips.length === 0 ? (
-                    <div className="text-center text-muted-foreground py-8">No active trips.</div>
-                  ) : (
-                    activeTrips.map((trip) => (
-                      <div
-                        key={trip.id}
-                        className="bg-card p-4 rounded-xl border border-border shadow-sm relative overflow-hidden"
-                      >
-                        <div className="absolute top-0 left-0 w-1 h-full bg-info"></div>
-
-                        <div className="flex justify-between items-start mb-4 pl-2">
-                          <div>
-                            <h4 className="font-semibold">{trip.id}</h4>
-                            <p className="text-xs text-muted-foreground">{trip.cargo}</p>
-                          </div>
-                          <Badge variant="secondary" className="bg-info/10 text-info">
-                            {trip.status}
-                          </Badge>
-                        </div>
-
-                        <div className="pl-2 mb-6">
-                          <div className="relative pl-6 pb-4 border-l-2 border-muted">
-                            <div className="absolute w-3 h-3 bg-card border-2 border-primary rounded-full -left-[7px] top-1"></div>
-                            <p className="text-sm font-medium">{trip.source}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Dep:{' '}
-                              {new Date(trip.scheduledDeparture).toLocaleDateString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
-                            </p>
-                          </div>
-                          <div className="relative pl-6">
-                            <div className="absolute w-3 h-3 bg-muted border-2 border-muted-foreground rounded-full -left-[7px] top-1"></div>
-                            <p className="text-sm font-medium">{trip.destination}</p>
-                            <p className="text-xs text-muted-foreground">
-                              ETA:{' '}
-                              {new Date(trip.estimatedArrival).toLocaleDateString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pl-2 pt-4 border-t border-border">
-                          <div className="flex items-center gap-2">
-                            <Truck className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium">
-                              {trip.vehicle?.registration || trip.vehicleId}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Users className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium">
-                              {trip.driver?.name || 'Assigned Driver'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {canCreate && (
-                          <div className="flex flex-wrap justify-end gap-3 pt-4 pl-2 mt-4 border-t border-border">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleUpdateTripStatus(trip.id, 'CANCELLED')}
-                              disabled={updatingTripId === trip.id}
-                              className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
-                            >
-                              Cancel Trip
-                            </Button>
-                            <Button
-                              variant="default"
-                              size="sm"
-                              onClick={() =>
-                                handleUpdateTripStatus(
-                                  trip.id,
-                                  trip.status === 'DISPATCHED' ? 'COMPLETED' : 'DISPATCHED'
-                                )
-                              }
-                              disabled={updatingTripId === trip.id}
-                            >
-                              {trip.status === 'DISPATCHED' ? 'Complete Trip' : 'Dispatch Trip'}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </TabsContent>
-
-                <TabsContent value="history" className="space-y-4">
-                  {tripsError ? (
-                    <RequestError
-                      message="Could not load trips."
-                      retry={() => void mutateTrips()}
-                    />
-                  ) : tripsLoading ? (
-                    Array(3)
-                      .fill(0)
-                      .map((_, i) => (
-                        <div
-                          key={`skel-history-${i}`}
-                          className="bg-card p-4 rounded-xl border border-border shadow-sm space-y-4"
-                        >
-                          <Skeleton className="h-6 w-1/3" />
-                          <Skeleton className="h-16 w-full" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      ))
-                  ) : pastTrips.length === 0 ? (
-                    <div className="text-center text-muted-foreground py-8">
-                      No past trips found.
-                    </div>
-                  ) : (
-                    pastTrips.map((trip) => (
-                      <div
-                        key={trip.id}
-                        className="bg-card p-4 rounded-xl border border-border shadow-sm relative overflow-hidden"
-                      >
-                        <div
-                          className={`absolute top-0 left-0 w-1 h-full ${trip.status === 'COMPLETED' ? 'bg-green-500' : 'bg-destructive'}`}
-                        ></div>
-
-                        <div className="flex justify-between items-start mb-4 pl-2">
-                          <div>
-                            <h4 className="font-semibold">{trip.id}</h4>
-                            <p className="text-xs text-muted-foreground">{trip.cargo}</p>
-                          </div>
-                          <Badge
-                            variant="secondary"
-                            className={
-                              trip.status === 'COMPLETED'
-                                ? 'bg-green-500/10 text-green-500'
-                                : 'bg-destructive/10 text-destructive'
-                            }
-                          >
-                            {trip.status}
-                          </Badge>
-                        </div>
-
-                        <div className="pl-2 mb-6">
-                          <div className="relative pl-6 pb-4 border-l-2 border-muted">
-                            <div className="absolute w-3 h-3 bg-card border-2 border-primary rounded-full -left-[7px] top-1"></div>
-                            <p className="text-sm font-medium">{trip.source}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Dep:{' '}
-                              {new Date(trip.scheduledDeparture).toLocaleDateString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
-                            </p>
-                          </div>
-                          <div className="relative pl-6">
-                            <div className="absolute w-3 h-3 bg-muted border-2 border-muted-foreground rounded-full -left-[7px] top-1"></div>
-                            <p className="text-sm font-medium">{trip.destination}</p>
-                            <p className="text-xs text-muted-foreground">
-                              ETA:{' '}
-                              {new Date(trip.estimatedArrival).toLocaleDateString('en-IN', {
-                                timeZone: 'Asia/Kolkata',
-                              })}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pl-2 pt-4 border-t border-border">
-                          <div className="flex items-center gap-2">
-                            <Truck className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium">
-                              {trip.vehicle?.registration || trip.vehicleId}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Users className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-xs font-medium">
-                              {trip.driver?.name || 'Assigned Driver'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </TabsContent>
-              </Tabs>
-            </div>
-          </Card>
         </div>
       </div>
     </>
