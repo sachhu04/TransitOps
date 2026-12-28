@@ -48,3 +48,9 @@ next-env.d.ts
 # misc
 *.pem
 *.key
+# Personal interview preparation material
+/TRANSITOPS_INTERVIEW_GUIDE.md
+/TRANSITOPS_TECHSTACK_GUIDE.md
+/TransitOps_Interview_Guide.pdf
+/TransitOps_master_interview_guide.md
+/scripts/generate_pdf.js
