@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,22 @@ export function ModeToggle() {
   const dark = mounted && resolvedTheme === 'dark';
   const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
 
+  function toggleTheme() {
+    const nextTheme = dark ? 'light' : 'dark';
+    if (
+      !document.startViewTransition ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setTheme(nextTheme);
+      return;
+    }
+
+    document.startViewTransition(() => {
+      // Commit the theme before the browser captures the new view.
+      flushSync(() => setTheme(nextTheme));
+    });
+  }
+
   return (
     <Button
       type="button"
@@ -24,7 +41,7 @@ export function ModeToggle() {
       aria-label={label}
       title={label}
       disabled={!mounted}
-      onClick={() => setTheme(dark ? 'light' : 'dark')}
+      onClick={toggleTheme}
     >
       {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
     </Button>

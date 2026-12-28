@@ -5,7 +5,13 @@ import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, Route, Wrench } from 'lu
 import { BrandLink } from '@/components/layout/BrandLink';
 import { ModeToggle } from '@/components/mode-toggle';
 import { buttonVariants } from '@/components/ui/button';
-import dashboardPreview from '@/docs/screenshots/dashboard-desktop.png';
+import dashboardPreviewLight from '@/docs/screenshots/dashboard-preview-light.png';
+import dashboardPreviewDark from '@/docs/screenshots/dashboard-preview-dark.png';
+
+const previews = [
+  { image: dashboardPreviewLight, visibility: 'block dark:hidden' },
+  { image: dashboardPreviewDark, visibility: 'hidden dark:block' },
+];
 
 const capabilities = [
   {
@@ -96,28 +102,31 @@ export default function Home() {
           </div>
           <figure className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-3 sm:px-4">
-              <span className="text-sm font-medium">Operations dashboard</span>
+              <span className="text-sm font-medium">Dashboard preview</span>
               <span className="text-xs text-muted-foreground">Sample fleet data</span>
             </figcaption>
-            <a
-              href={dashboardPreview.src}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-              aria-label="Open the full dashboard screenshot in a new tab"
-            >
-              <Image
-                src={dashboardPreview}
-                alt="TransitOps dashboard showing vehicle availability, open trips, and shift notes."
-                sizes="(min-width: 1280px) 744px, (min-width: 1024px) 58vw, calc(100vw - 2rem)"
-                fetchPriority="high"
-                loading="eager"
-                className="h-auto w-full"
-              />
-              <span className="flex items-center justify-end gap-1.5 border-t border-border px-3 py-2.5 text-xs font-medium text-muted-foreground sm:px-4">
-                Enlarge dashboard preview <ArrowUpRight aria-hidden="true" className="size-3.5" />
-              </span>
-            </a>
+            {previews.map(({ image, visibility }) => (
+              <a
+                key={image.src}
+                href={image.src}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`group ${visibility} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
+                aria-label="Enlarge dashboard preview (opens in a new tab)"
+              >
+                <Image
+                  src={image}
+                  alt="TransitOps dashboard showing vehicle availability, recent trips, and shift notes."
+                  sizes="(min-width: 1280px) 734px, (min-width: 1024px) 56vw, (min-width: 640px) calc(100vw - 4rem), calc(100vw - 2rem)"
+                  quality={90}
+                  loading="eager"
+                  className="h-auto w-full"
+                />
+                <span className="flex items-center justify-end gap-1.5 border-t border-border px-3 py-2.5 text-xs font-medium text-muted-foreground group-hover:text-foreground motion-safe:transition-colors sm:px-4">
+                  Enlarge dashboard preview <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                </span>
+              </a>
+            ))}
           </figure>
         </section>
 

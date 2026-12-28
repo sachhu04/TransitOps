@@ -154,3 +154,12 @@
     @apply font-sans;
   }
 }
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
