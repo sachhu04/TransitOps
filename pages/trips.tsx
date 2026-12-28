@@ -1,21 +1,13 @@
+import type { Driver, Trip, Vehicle } from '@prisma/client';
+import { RequestError } from '@/components/ui/request-error';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { format } from 'date-fns';
-import {
-  CalendarIcon,
-  MapPin,
-  Package,
-  Truck,
-  Users,
-  Check,
-  ChevronsUpDown,
-  Download,
-} from 'lucide-react';
+import { MapPin, Package, Truck, Users, Check, ChevronsUpDown, Download } from 'lucide-react';
 import { exportToPDF } from '@/utils/pdfExport';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,7 +24,6 @@ import {
 } from '@/components/ui/command';
 import useSWR from 'swr';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
@@ -46,8 +37,10 @@ const tripSchema = z.object({
   vehicleId: z.string().min(1, 'Vehicle is required'),
   driverId: z.string().min(1, 'Driver is required'),
   cargo: z.string().min(1, 'Cargo details are required'),
-  weight: z.coerce.number().positive('Weight must be positive'),
-  date: z.date({ message: 'Schedule date is required' }),
+  weight: z.number({ message: 'Enter a weight' }).positive('Weight must be positive'),
+  distance: z.number({ message: 'Enter a distance' }).positive('Distance must be positive'),
+  departure: z.string().min(1, 'Enter a departure time'),
+  arrival: z.string().min(1, 'Enter an arrival time'),
 });
 
 type TripFormValues = z.infer<typeof tripSchema>;
@@ -62,8 +55,7 @@ export default function Trips() {
   const canCreate = user?.role === 'DISPATCHER' || user?.role === 'ADMIN';
 
   const form = useForm<TripFormValues>({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(tripSchema) as any,
+    resolver: zodResolver(tripSchema),
     mode: 'onChange',
     defaultValues: {
       source: '',
@@ -71,30 +63,52 @@ export default function Trips() {
       vehicleId: '',
       driverId: '',
       cargo: '',
-      weight: 0,
+      departure: '',
+      arrival: '',
     },
   });
 
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetchJson);
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: driversData, isLoading: driversLoading } = useSWR('/api/drivers', fetchJson);
+  const [vehicleId, driverId] = useWatch({
+    control: form.control,
+    name: ['vehicleId', 'driverId'],
+  });
   const {
-    data: tripsData,
+    data: vehicles = [],
+    error: vehiclesError,
+    mutate: refreshVehicles,
+  } = useSWR<Vehicle[]>(canCreate ? '/api/vehicles' : null, fetchJson);
+  const {
+    data: drivers = [],
+    error: driversError,
+    mutate: refreshDrivers,
+  } = useSWR<(Omit<Driver, 'licenseExpiry'> & { licenseExpiry: string })[]>(
+    canCreate ? '/api/drivers' : null,
+    fetchJson
+  );
+  const {
+    data: trips = [],
     mutate: mutateTrips,
     isLoading: tripsLoading,
-  } = useSWR('/api/trips', fetchJson);
+    error: tripsError,
+  } = useSWR<
+    (Omit<Trip, 'scheduledDeparture' | 'estimatedArrival'> & {
+      scheduledDeparture: string;
+      estimatedArrival: string;
+      vehicle: Pick<Vehicle, 'registration'>;
+      driver: Pick<Driver, 'name'>;
+    })[]
+  >('/api/trips', fetchJson);
 
-  const vehicles = Array.isArray(vehiclesData) ? vehiclesData : [];
-  const drivers = Array.isArray(driversData) ? driversData : [];
-  const trips = Array.isArray(tripsData) ? tripsData : [];
+  const refreshDispatch = () => {
+    void Promise.all([mutateTrips(), refreshVehicles(), refreshDrivers()]);
+  };
 
   const onSubmit = async (data: TripFormValues) => {
     setIsSubmitting(true);
 
     try {
-      const scheduledDeparture = data.date.toISOString();
-      const estimatedArrival = new Date(data.date.getTime() + 24 * 60 * 60 * 1000).toISOString();
+      const scheduledDeparture = new Date(data.departure).toISOString();
+      const estimatedArrival = new Date(data.arrival).toISOString();
 
       const res = await fetch('/api/trips', {
         method: 'POST',
@@ -108,7 +122,7 @@ export default function Trips() {
           driverId: data.driverId,
           cargo: data.cargo,
           weight: data.weight,
-          distance: 150, // mock distance
+          distance: data.distance,
           scheduledDeparture,
           estimatedArrival,
         }),
@@ -122,7 +136,7 @@ export default function Trips() {
           description: `Successfully dispatched trip from ${data.source} to ${data.destination}.`,
         });
         form.reset();
-        mutateTrips();
+        refreshDispatch();
       }
       // eslint-disable-next-line unused-imports/no-unused-vars
     } catch (error) {
@@ -132,7 +146,10 @@ export default function Trips() {
     setIsSubmitting(false);
   };
 
-  const handleUpdateTripStatus = async (tripId: string, newStatus: 'COMPLETED' | 'CANCELLED') => {
+  const handleUpdateTripStatus = async (
+    tripId: string,
+    newStatus: 'DISPATCHED' | 'COMPLETED' | 'CANCELLED'
+  ) => {
     setUpdatingTripId(tripId);
     try {
       const res = await fetch(`/api/trips/${tripId}/status`, {
@@ -149,10 +166,10 @@ export default function Trips() {
           description: errorData.message || 'Something went wrong',
         });
       } else {
-        toast.success(`Trip ${newStatus === 'COMPLETED' ? 'Completed' : 'Cancelled'}`, {
+        toast.success('Trip updated', {
           description: `Trip has been successfully ${newStatus.toLowerCase()}.`,
         });
-        mutateTrips();
+        refreshDispatch();
       }
       // eslint-disable-next-line unused-imports/no-unused-vars
     } catch (error) {
@@ -163,14 +180,10 @@ export default function Trips() {
   };
 
   const activeTrips = trips
-    .filter(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (t: any) => t.status === 'DISPATCHED' || t.status === 'ASSIGNED' || t.status === 'DRAFT'
-    )
+    .filter((t) => t.status === 'DISPATCHED' || t.status === 'ASSIGNED' || t.status === 'DRAFT')
     .slice(0, 5);
   const pastTrips = trips
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .filter((t: any) => t.status === 'COMPLETED' || t.status === 'CANCELLED')
+    .filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED')
     .slice(0, 10);
 
   const handleExportPDF = () => {
@@ -179,14 +192,13 @@ export default function Trips() {
       title: 'Trips Directory',
       filename: 'trips_directory.pdf',
       headers: ['Source', 'Destination', 'Vehicle', 'Driver', 'Status', 'Date'],
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: trips.map((t: any) => [
+      data: trips.map((t) => [
         t.source,
         t.destination,
         t.vehicle?.registration || 'Unassigned',
         t.driver?.name || 'Unassigned',
         t.status,
-        new Date(t.scheduledDate || t.createdAt).toLocaleDateString(),
+        new Date(t.scheduledDeparture).toLocaleDateString(),
       ]),
     });
   };
@@ -229,15 +241,22 @@ export default function Trips() {
                 </CardDescription>
               </CardHeader>
               <div className="overflow-y-auto flex-1 p-6">
+                {(vehiclesError || driversError) && (
+                  <RequestError
+                    message="Could not load assignment options."
+                    retry={refreshDispatch}
+                  />
+                )}
                 <form id="trip-form" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Source Origin</Label>
+                      <Label htmlFor="trip-source">Source Origin</Label>
                       <div className="relative">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input
                           placeholder="e.g. Warehouse A"
                           className="pl-9"
+                          id="trip-source"
                           {...form.register('source')}
                         />
                       </div>
@@ -249,12 +268,13 @@ export default function Trips() {
                     </div>
 
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Destination</Label>
+                      <Label htmlFor="trip-destination">Destination</Label>
                       <div className="relative">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input
                           placeholder="e.g. Distribution Center B"
                           className="pl-9"
+                          id="trip-destination"
                           {...form.register('destination')}
                         />
                       </div>
@@ -270,7 +290,7 @@ export default function Trips() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Assign Vehicle</Label>
+                      <Label htmlFor="trip-vehicle">Assign Vehicle</Label>
                       <Popover open={vehicleOpen} onOpenChange={setVehicleOpen}>
                         <PopoverTrigger
                           render={
@@ -278,18 +298,17 @@ export default function Trips() {
                               variant="outline"
                               role="combobox"
                               aria-expanded={vehicleOpen}
+                              id="trip-vehicle"
+                              aria-label="Assign Vehicle"
                               className={cn(
                                 'w-full justify-between',
-                                !form.watch('vehicleId') && 'text-muted-foreground'
+                                !vehicleId && 'text-muted-foreground'
                               )}
                             />
                           }
                         >
-                          {/* eslint-disable-next-line react-hooks/incompatible-library */}
-                          {form.watch('vehicleId')
-                            ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              vehicles.find((v: any) => v.id === form.watch('vehicleId'))
-                                ?.registration
+                          {vehicleId
+                            ? vehicles.find((v) => v.id === vehicleId)?.registration
                             : 'Search vehicle...'}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </PopoverTrigger>
@@ -300,10 +319,8 @@ export default function Trips() {
                               <CommandEmpty>No vehicle found.</CommandEmpty>
                               <CommandGroup>
                                 {vehicles
-                                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                  .filter((v: any) => v.status === 'AVAILABLE')
-                                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                  .map((v: any) => (
+                                  .filter((v) => v.status === 'AVAILABLE')
+                                  .map((v) => (
                                     <CommandItem
                                       key={v.id}
                                       value={v.registration + ' ' + v.type}
@@ -315,9 +332,7 @@ export default function Trips() {
                                       <Check
                                         className={cn(
                                           'mr-2 h-4 w-4',
-                                          form.watch('vehicleId') === v.id
-                                            ? 'opacity-100'
-                                            : 'opacity-0'
+                                          vehicleId === v.id ? 'opacity-100' : 'opacity-0'
                                         )}
                                       />
                                       {v.registration} ({v.type})
@@ -336,7 +351,7 @@ export default function Trips() {
                     </div>
 
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Assign Driver</Label>
+                      <Label htmlFor="trip-driver">Assign Driver</Label>
                       <Popover open={driverOpen} onOpenChange={setDriverOpen}>
                         <PopoverTrigger
                           render={
@@ -344,16 +359,17 @@ export default function Trips() {
                               variant="outline"
                               role="combobox"
                               aria-expanded={driverOpen}
+                              id="trip-driver"
+                              aria-label="Assign Driver"
                               className={cn(
                                 'w-full justify-between',
-                                !form.watch('driverId') && 'text-muted-foreground'
+                                !driverId && 'text-muted-foreground'
                               )}
                             />
                           }
                         >
-                          {form.watch('driverId')
-                            ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              drivers.find((d: any) => d.id === form.watch('driverId'))?.name
+                          {driverId
+                            ? drivers.find((d) => d.id === driverId)?.name
                             : 'Search driver...'}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </PopoverTrigger>
@@ -364,10 +380,12 @@ export default function Trips() {
                               <CommandEmpty>No driver found.</CommandEmpty>
                               <CommandGroup>
                                 {drivers
-                                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                  .filter((d: any) => d.status === 'AVAILABLE')
-                                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                  .map((d: any) => (
+                                  .filter(
+                                    (d) =>
+                                      d.status === 'AVAILABLE' &&
+                                      new Date(d.licenseExpiry) > new Date()
+                                  )
+                                  .map((d) => (
                                     <CommandItem
                                       key={d.id}
                                       value={d.name}
@@ -379,9 +397,7 @@ export default function Trips() {
                                       <Check
                                         className={cn(
                                           'mr-2 h-4 w-4',
-                                          form.watch('driverId') === d.id
-                                            ? 'opacity-100'
-                                            : 'opacity-0'
+                                          driverId === d.id ? 'opacity-100' : 'opacity-0'
                                         )}
                                       />
                                       {d.name}
@@ -404,12 +420,13 @@ export default function Trips() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2 col-span-2">
-                      <Label>Cargo Details</Label>
+                      <Label htmlFor="trip-cargo">Cargo Details</Label>
                       <div className="relative">
                         <Package className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input
                           placeholder="Description of goods"
                           className="pl-9"
+                          id="trip-cargo"
                           {...form.register('cargo')}
                         />
                       </div>
@@ -421,8 +438,13 @@ export default function Trips() {
                     </div>
 
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Weight (kg)</Label>
-                      <Input type="number" placeholder="40000" {...form.register('weight')} />
+                      <Label htmlFor="trip-weight">Weight (kg)</Label>
+                      <Input
+                        id="trip-weight"
+                        type="number"
+                        step="any"
+                        {...form.register('weight', { valueAsNumber: true })}
+                      />
                       {form.formState.errors.weight && (
                         <p className="text-sm text-destructive">
                           {form.formState.errors.weight.message}
@@ -431,40 +453,37 @@ export default function Trips() {
                     </div>
 
                     <div className="space-y-2 col-span-2 sm:col-span-1">
-                      <Label>Schedule Date</Label>
-                      <Popover>
-                        <PopoverTrigger
-                          render={
-                            <Button
-                              variant={'outline'}
-                              className={cn(
-                                'w-full justify-start text-left font-normal',
-                                !form.watch('date') && 'text-muted-foreground'
-                              )}
-                            />
-                          }
-                        >
-                          <CalendarIcon className="mr-2 h-4 w-4" />
-                          {form.watch('date') ? (
-                            format(form.watch('date'), 'PPP')
-                          ) : (
-                            <span>Pick a date</span>
-                          )}
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0">
-                          <Calendar
-                            mode="single"
-                            selected={form.watch('date')}
-                            onSelect={(date) => date && form.setValue('date', date)}
-                          />
-                        </PopoverContent>
-                      </Popover>
-                      {form.formState.errors.date && (
+                      <Label htmlFor="trip-distance">Planned distance (km)</Label>
+                      <Input
+                        id="trip-distance"
+                        type="number"
+                        step="any"
+                        {...form.register('distance', { valueAsNumber: true })}
+                      />
+                      {form.formState.errors.distance && (
                         <p className="text-sm text-destructive">
-                          {form.formState.errors.date.message}
+                          {form.formState.errors.distance.message}
                         </p>
                       )}
                     </div>
+                    {(['departure', 'arrival'] as const).map((field) => (
+                      <div className="min-w-0 space-y-2 col-span-2 sm:col-span-1" key={field}>
+                        <Label htmlFor={`trip-${field}`}>
+                          {field === 'departure' ? 'Scheduled departure' : 'Estimated arrival'}
+                        </Label>
+                        <Input
+                          id={`trip-${field}`}
+                          type="datetime-local"
+                          className="w-full"
+                          {...form.register(field)}
+                        />
+                        {form.formState.errors[field] && (
+                          <p className="text-sm text-destructive">
+                            {form.formState.errors[field]?.message}
+                          </p>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </form>
               </div>
@@ -501,7 +520,12 @@ export default function Trips() {
                 </TabsList>
 
                 <TabsContent value="active" className="flex-1 overflow-y-auto space-y-6 mt-0 pr-2">
-                  {tripsLoading ? (
+                  {tripsError ? (
+                    <RequestError
+                      message="Could not load trips."
+                      retry={() => void mutateTrips()}
+                    />
+                  ) : tripsLoading ? (
                     Array(3)
                       .fill(0)
                       .map((_, i) => (
@@ -517,8 +541,7 @@ export default function Trips() {
                   ) : activeTrips.length === 0 ? (
                     <div className="text-center text-muted-foreground py-8">No active trips.</div>
                   ) : (
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    activeTrips.map((trip: any) => (
+                    activeTrips.map((trip) => (
                       <div
                         key={trip.id}
                         className="bg-card p-4 rounded-xl border border-border shadow-sm relative overflow-hidden"
@@ -573,32 +596,44 @@ export default function Trips() {
                           </div>
                         </div>
 
-                        <div className="flex justify-end gap-3 pt-4 pl-2 mt-4 border-t border-border">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleUpdateTripStatus(trip.id, 'CANCELLED')}
-                            disabled={updatingTripId === trip.id}
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
-                          >
-                            Cancel Trip
-                          </Button>
-                          <Button
-                            variant="default"
-                            size="sm"
-                            onClick={() => handleUpdateTripStatus(trip.id, 'COMPLETED')}
-                            disabled={updatingTripId === trip.id}
-                          >
-                            Complete Trip
-                          </Button>
-                        </div>
+                        {canCreate && (
+                          <div className="flex flex-wrap justify-end gap-3 pt-4 pl-2 mt-4 border-t border-border">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleUpdateTripStatus(trip.id, 'CANCELLED')}
+                              disabled={updatingTripId === trip.id}
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
+                            >
+                              Cancel Trip
+                            </Button>
+                            <Button
+                              variant="default"
+                              size="sm"
+                              onClick={() =>
+                                handleUpdateTripStatus(
+                                  trip.id,
+                                  trip.status === 'DISPATCHED' ? 'COMPLETED' : 'DISPATCHED'
+                                )
+                              }
+                              disabled={updatingTripId === trip.id}
+                            >
+                              {trip.status === 'DISPATCHED' ? 'Complete Trip' : 'Dispatch Trip'}
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     ))
                   )}
                 </TabsContent>
 
                 <TabsContent value="history" className="flex-1 overflow-y-auto space-y-6 mt-0 pr-2">
-                  {tripsLoading ? (
+                  {tripsError ? (
+                    <RequestError
+                      message="Could not load trips."
+                      retry={() => void mutateTrips()}
+                    />
+                  ) : tripsLoading ? (
                     Array(3)
                       .fill(0)
                       .map((_, i) => (
@@ -616,8 +651,7 @@ export default function Trips() {
                       No past trips found.
                     </div>
                   ) : (
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    pastTrips.map((trip: any) => (
+                    pastTrips.map((trip) => (
                       <div
                         key={trip.id}
                         className="bg-card p-4 rounded-xl border border-border shadow-sm relative overflow-hidden"

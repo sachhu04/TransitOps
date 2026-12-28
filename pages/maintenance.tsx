@@ -1,3 +1,4 @@
+import { RequestError } from '@/components/ui/request-error';
 import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React from 'react';
@@ -31,17 +32,17 @@ import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function Maintenance() {
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: vehiclesData, isLoading: vehiclesLoading } = useSWR('/api/vehicles', fetchJson);
+  const user = useSessionUser();
+  const canManage = ['ADMIN', 'FLEET_MANAGER'].includes(user.role);
+  const { data: vehiclesData } = useSWR(canManage ? '/api/vehicles' : null, fetchJson);
   const {
     data: logsData,
     mutate: mutateLogs,
     isLoading: logsLoading,
+    error: logsError,
   } = useSWR('/api/maintenance', fetchJson);
   const vehicles = Array.isArray(vehiclesData) ? vehiclesData : [];
   const logs = Array.isArray(logsData) ? logsData : [];
-
-  const user = useSessionUser();
 
   const [vehicleOpen, setVehicleOpen] = React.useState(false);
   const [selectedVehicle, setSelectedVehicle] = React.useState<string>('');
@@ -53,7 +54,7 @@ export default function Maintenance() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const handleSave = async () => {
-    if (!selectedVehicle || !service || !cost || !date) {
+    if (!selectedVehicle || !service || !technician || !cost || !date) {
       toast.error('Please fill in all required fields.');
       return;
     }
@@ -69,13 +70,13 @@ export default function Maintenance() {
           vehicleId: selectedVehicle,
           service,
           technician,
-          cost,
+          cost: Number(cost),
           date,
           status,
         }),
       });
 
-      if (!res.ok) throw new Error('Failed to save record');
+      if (!res.ok) throw new Error((await res.json()).message ?? 'Failed to save record');
 
       toast.success('Maintenance record saved successfully!');
 
@@ -89,8 +90,7 @@ export default function Maintenance() {
 
       mutateLogs(); // Refresh logs
     } catch (error) {
-      console.error(error);
-      toast.error('Failed to save record.');
+      toast.error(error instanceof Error ? error.message : 'Failed to save record.');
     } finally {
       setIsSubmitting(false);
     }
@@ -105,12 +105,11 @@ export default function Maintenance() {
         },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (!res.ok) throw new Error('Failed to update status');
+      if (!res.ok) throw new Error((await res.json()).message ?? 'Failed to update status');
       toast.success('Status updated successfully!');
       mutateLogs();
     } catch (error) {
-      console.error(error);
-      toast.error('Failed to update status.');
+      toast.error(error instanceof Error ? error.message : 'Failed to update status.');
     }
   };
 
@@ -154,7 +153,7 @@ export default function Maintenance() {
 
         <div className="grid lg:grid-cols-3 gap-6 flex-1 min-h-0">
           {/* Left Panel - Schedule Form */}
-          {user?.role !== 'FINANCIAL_ANALYST' && (
+          {canManage && (
             <Card
               className={`flex flex-col h-full overflow-hidden border-border shadow-sm lg:col-span-1 ${bentoCardStyle}`}
             >
@@ -289,7 +288,12 @@ export default function Maintenance() {
             </CardHeader>
             <div className="overflow-y-auto flex-1 p-6">
               <div className="relative border-l-2 border-muted ml-3 space-y-8 pb-4">
-                {logsLoading ? (
+                {logsError ? (
+                  <RequestError
+                    message="Could not load maintenance records."
+                    retry={() => void mutateLogs()}
+                  />
+                ) : logsLoading ? (
                   Array(4)
                     .fill(0)
                     .map((_, i) => (
@@ -353,7 +357,7 @@ export default function Maintenance() {
                             >
                               {log.status.replace('_', ' ')}
                             </span>
-                            {log.status === 'IN_PROGRESS' && user?.role !== 'FINANCIAL_ANALYST' && (
+                            {log.status === 'IN_PROGRESS' && canManage && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -363,7 +367,7 @@ export default function Maintenance() {
                                 <CheckCircle2 className="w-3 h-3 mr-1" /> Mark Done
                               </Button>
                             )}
-                            {log.status === 'SCHEDULED' && user?.role !== 'FINANCIAL_ANALYST' && (
+                            {log.status === 'SCHEDULED' && canManage && (
                               <Button
                                 variant="ghost"
                                 size="sm"

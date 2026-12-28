@@ -39,7 +39,7 @@ export default function FuelExpenses() {
   const { data: expensesData, isLoading: expensesLoading } = useSWR('/api/expenses', fetchJson);
   const { data: maintenanceData, isLoading: maintLoading } = useSWR('/api/maintenance', fetchJson);
   const { data: vehiclesData } = useSWR('/api/vehicles', fetchJson);
-  const { data: tripsData } = useSWR('/api/trips', fetchJson);
+  const { data: tripsData } = useSWR('/api/trips?purpose=expense', fetchJson);
   const isLoading = fuelLoading || expensesLoading || maintLoading;
 
   const fuelLogs = Array.isArray(fuelLogsData) ? fuelLogsData : [];

@@ -9,9 +9,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   return requireAuth(async (req, res, user) => {
     try {
-      const { notificationId } = req.body;
+      const notificationId = req.body?.notificationId;
 
-      if (!notificationId) {
+      if (typeof notificationId !== 'string' || !notificationId) {
         return res.status(400).json({ message: 'Notification ID is required' });
       }
 
@@ -40,10 +40,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const vehicleId = notificationId.replace('vehicle-', '');
 
         // Mark vehicle as available
-        await prisma.vehicle.update({
-          where: { id: vehicleId },
+        const { count } = await prisma.vehicle.updateMany({
+          where: {
+            id: vehicleId,
+            status: 'IN_SHOP',
+            isArchived: false,
+            maintenance: { none: { status: 'IN_PROGRESS' } },
+          },
           data: { status: 'AVAILABLE' },
         });
+        if (!count)
+          return res
+            .status(409)
+            .json({ message: 'Complete active maintenance before releasing the vehicle.' });
 
         return res.status(200).json({ message: 'Vehicle marked as available' });
       } else if (notificationId === 'pending-trips') {

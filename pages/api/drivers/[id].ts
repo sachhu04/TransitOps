@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../lib/prisma';
 import { requireAuth } from '../../../lib/auth';
@@ -10,7 +11,7 @@ const updateDriverSchema = z.object({
   licenseExpiry: z.string().or(z.date()),
   contactNumber: z.string().regex(/^(?:\+91)?[6-9]\d{9}$/, 'Invalid Indian mobile number'),
   safetyScore: z.number().min(0).max(100).optional().default(100),
-  status: z.enum(['AVAILABLE', 'ON_TRIP', 'OFF_DUTY', 'SUSPENDED']).optional().default('AVAILABLE'),
+  status: z.enum(['AVAILABLE', 'ON_TRIP', 'OFF_DUTY', 'SUSPENDED']).optional(),
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -55,7 +56,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         const updatedDriver = await prisma.driver.update({
-          where: { id },
+          where: {
+            id,
+            isArchived: false,
+            ...(data.status === 'ON_TRIP'
+              ? { status: 'ON_TRIP' }
+              : data.status && { status: { not: 'ON_TRIP' } }),
+          },
           data: {
             name: data.name,
             licenseNumber: data.licenseNumber,
@@ -72,8 +79,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           licenseCategory: data.licenseCategory,
           avatar: null,
         });
-        // eslint-disable-next-line unused-imports/no-unused-vars
       } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+          return res.status(409).json({
+            message: 'This status change conflicts with an active trip or archived record.',
+          });
+        }
         return res.status(500).json({ message: 'Failed to update driver.' });
       }
     } else if (req.method === 'PATCH') {
@@ -99,10 +110,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             .json({ message: 'Driver is currently assigned to an active trip.' });
         }
 
-        await prisma.driver.update({
-          where: { id },
+        const { count } = await prisma.driver.updateMany({
+          where: { id, status: { not: 'ON_TRIP' } },
           data: { isArchived: true },
         });
+        if (!count)
+          return res.status(409).json({ message: 'Cannot archive an active or missing record.' });
 
         return res.status(200).json({ message: 'Driver archived successfully.' });
         // eslint-disable-next-line unused-imports/no-unused-vars
