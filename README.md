@@ -69,6 +69,6 @@ npm run build
 
 ## Screenshots
 
-[Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Desktop sign-in](docs/screenshots/login-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
+[Desktop dashboard](docs/screenshots/dashboard-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-phone.png) · [Desktop sign-in](docs/screenshots/login-desktop.png) · [Phone sign-in](docs/screenshots/login-phone.png) · [Phone dispatch](docs/screenshots/trips-phone.png)
 
 See the [engineering audit and verification report](docs/engineering-audit.md) for decisions, validation, and known gaps.
