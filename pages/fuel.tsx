@@ -23,21 +23,81 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/pagination';
+import { toast } from 'sonner';
+import { RequestError } from '@/components/ui/request-error';
 import useSWR, { useSWRConfig } from 'swr';
 import { Skeleton } from '@/components/ui/skeleton';
 
+type ExpenseRow = {
+  id: string;
+  tripId: string | null;
+  trip: { id: string; status: string } | null;
+  vehicle: { registration: string } | null;
+  type: string;
+  amount: number;
+  date: string;
+  notes: string | null;
+};
+
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const itemsPerPage = 10;
+
+function Pager({
+  label,
+  page,
+  total,
+  onChange,
+}: {
+  label: string;
+  page: number;
+  total: number;
+  onChange: (page: number) => void;
+}) {
+  if (total <= 1) return null;
+  return (
+    <nav aria-label={label} className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={page === 1}
+        onClick={() => onChange(page - 1)}
+      >
+        Previous
+      </Button>
+      <span className="text-xs text-muted-foreground" role="status">
+        Page {page} of {total}
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={page === total}
+        onClick={() => onChange(page + 1)}
+      >
+        Next
+      </Button>
+    </nav>
+  );
+}
+
 export default function FuelExpenses() {
   const { mutate } = useSWRConfig();
-  const { data: fuelLogsData, isLoading: fuelLoading } = useSWR('/api/fuel', fetchJson);
-  const { data: expensesData, isLoading: expensesLoading } = useSWR('/api/expenses', fetchJson);
-  const { data: maintenanceData, isLoading: maintLoading } = useSWR('/api/maintenance', fetchJson);
+  const {
+    data: fuelLogsData,
+    isLoading: fuelLoading,
+    error: fuelLoadError,
+  } = useSWR('/api/fuel', fetchJson);
+  const {
+    data: expensesData,
+    isLoading: expensesLoading,
+    error: expensesLoadError,
+  } = useSWR<ExpenseRow[]>('/api/expenses', fetchJson);
+  const {
+    data: maintenanceData,
+    isLoading: maintLoading,
+    error: maintenanceLoadError,
+  } = useSWR('/api/maintenance', fetchJson);
   const { data: vehiclesData } = useSWR('/api/vehicles', fetchJson);
   const { data: tripsData } = useSWR('/api/trips?purpose=expense', fetchJson);
   const isLoading = fuelLoading || expensesLoading || maintLoading;
@@ -66,61 +126,74 @@ export default function FuelExpenses() {
 
   const [fuelOpen, setFuelOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [fuelPending, setFuelPending] = useState(false);
+  const [expensePending, setExpensePending] = useState(false);
+  const [fuelError, setFuelError] = useState('');
+  const [expenseError, setExpenseError] = useState('');
 
   const [fuelPage, setFuelPage] = useState(1);
   const [expensePage, setExpensePage] = useState(1);
-  const ITEMS_PER_PAGE = 10;
+  const [standalonePage, setStandalonePage] = useState(1);
 
-  const handleFuelSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleFuelSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (fuelPending) return;
+    setFuelPending(true);
+    setFuelError('');
     try {
       const res = await fetch('/api/fuel', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fuelForm),
       });
-      if (res.ok) {
-        mutate('/api/fuel');
-        setFuelOpen(false);
-        setFuelForm({ vehicleId: '', date: '', liters: '', cost: '', location: '' });
-      } else {
-        const errorData = await res.json();
-        alert(errorData.message || 'Failed to log fuel');
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setFuelError(data?.message ?? 'Could not save the fuel log.');
+        return;
       }
-    } catch (err) {
-      console.error(err);
-      alert('An error occurred while logging fuel');
+      await mutate('/api/fuel');
+      setFuelPage(1);
+      setFuelOpen(false);
+      setFuelForm({ vehicleId: '', date: '', liters: '', cost: '', location: '' });
+      toast.success('Fuel log saved');
+    } catch {
+      setFuelError('Could not save the fuel log. Check your connection and try again.');
+    } finally {
+      setFuelPending(false);
     }
   };
 
-  const handleExpenseSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleExpenseSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (expensePending) return;
+    setExpensePending(true);
+    setExpenseError('');
     try {
-      // Create a payload, omitting empty tripId/vehicleId to avoid foreign key issues
-      const payload: Record<string, string> = { ...expenseForm };
-      if (!payload.tripId) delete payload.tripId;
-      if (!payload.vehicleId) delete payload.vehicleId;
-
+      const { tripId, vehicleId, ...details } = expenseForm;
       const res = await fetch('/api/expenses', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...details,
+          tripId: tripId || undefined,
+          vehicleId: vehicleId || undefined,
+        }),
       });
-      if (res.ok) {
-        mutate('/api/expenses');
-        setExpenseOpen(false);
-        setExpenseForm({ tripId: '', vehicleId: '', type: '', amount: '', date: '', notes: '' });
-      } else {
-        const errorData = await res.json();
-        alert(errorData.message || 'Failed to add expense');
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setExpenseError(data?.message ?? 'Could not save the expense.');
+        return;
       }
-    } catch (err) {
-      console.error(err);
-      alert('An error occurred while adding expense');
+      await mutate('/api/expenses');
+      setExpensePage(1);
+      setStandalonePage(1);
+      setExpenseOpen(false);
+      setExpenseForm({ tripId: '', vehicleId: '', type: '', amount: '', date: '', notes: '' });
+      toast.success('Expense saved');
+    } catch {
+      setExpenseError('Could not save the expense. Check your connection and try again.');
+    } finally {
+      setExpensePending(false);
     }
   };
 
@@ -138,27 +211,7 @@ export default function FuelExpenses() {
 
   // Group expenses by Trip
   const tripExpensesMap = expenses.reduce(
-    (
-      acc: Record<
-        string,
-        {
-          tripId: string;
-          tripName: string;
-          vehicle: string;
-          toll: number;
-          other: number;
-          maint: number;
-          status: string;
-        }
-      >,
-      exp: {
-        tripId?: string;
-        trip?: { id: string; status: string };
-        vehicle?: { registration: string };
-        type: string;
-        amount: number;
-      }
-    ) => {
+    (acc, exp) => {
       if (!exp.tripId) return acc;
       const tripId = exp.tripId;
       if (!acc[tripId]) {
@@ -179,10 +232,22 @@ export default function FuelExpenses() {
       else acc[tripId].other += exp.amount;
       return acc;
     },
-    {}
+    {} as Record<
+      string,
+      {
+        tripId: string;
+        tripName: string;
+        vehicle: string;
+        toll: number;
+        other: number;
+        maint: number;
+        status: string;
+      }
+    >
   );
 
   const tripExpenses = Object.values(tripExpensesMap);
+  const standaloneExpenses = expenses.filter(({ tripId }) => !tripId);
 
   const handleExportPDF = () => {
     if (!fuelLogs || fuelLogs.length === 0) return;
@@ -213,20 +278,33 @@ export default function FuelExpenses() {
             <h1 className="text-3xl font-bold tracking-tight">Fuel & Expenses</h1>
             <p className="text-muted-foreground">Financial overview of fleet operations.</p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleExportPDF}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={handleExportPDF} disabled={!fuelLogs.length}>
               <Download className="mr-2 h-4 w-4" /> Export PDF
             </Button>
 
-            <Dialog open={fuelOpen} onOpenChange={setFuelOpen}>
+            <Dialog
+              open={fuelOpen}
+              onOpenChange={(open) => {
+                if (!fuelPending) {
+                  setFuelOpen(open);
+                  if (open) setFuelError('');
+                }
+              }}
+            >
               <DialogTrigger render={<Button variant="default" />}>
                 <Plus className="mr-2 h-4 w-4" /> Log Fuel
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
+              <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
                 <DialogHeader>
                   <DialogTitle>Log Fuel</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleFuelSubmit} className="space-y-4">
+                  {fuelError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {fuelError}
+                    </p>
+                  )}
                   <div className="grid gap-2">
                     <Label htmlFor="vehicleId">Vehicle</Label>
                     <Select
@@ -234,7 +312,7 @@ export default function FuelExpenses() {
                       onValueChange={(val) => val && setFuelForm({ ...fuelForm, vehicleId: val })}
                       required
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="vehicleId">
                         <SelectValue placeholder="Select vehicle" />
                       </SelectTrigger>
                       <SelectContent>
@@ -250,7 +328,7 @@ export default function FuelExpenses() {
                     <Label htmlFor="date">Date</Label>
                     <Input
                       id="date"
-                      type="datetime-local"
+                      type="date"
                       value={fuelForm.date}
                       onChange={(e) => setFuelForm({ ...fuelForm, date: e.target.value })}
                       required
@@ -275,7 +353,7 @@ export default function FuelExpenses() {
                         id="cost"
                         type="number"
                         min="0"
-                        step="1"
+                        step="0.01"
                         value={fuelForm.cost}
                         onChange={(e) => setFuelForm({ ...fuelForm, cost: e.target.value })}
                         required
@@ -295,21 +373,36 @@ export default function FuelExpenses() {
                     <DialogClose render={<Button variant="outline" type="button" />}>
                       Cancel
                     </DialogClose>
-                    <Button type="submit">Save Log</Button>
+                    <Button type="submit" disabled={fuelPending}>
+                      {fuelPending ? 'Saving…' : 'Save fuel log'}
+                    </Button>
                   </DialogFooter>
                 </form>
               </DialogContent>
             </Dialog>
 
-            <Dialog open={expenseOpen} onOpenChange={setExpenseOpen}>
+            <Dialog
+              open={expenseOpen}
+              onOpenChange={(open) => {
+                if (!expensePending) {
+                  setExpenseOpen(open);
+                  if (open) setExpenseError('');
+                }
+              }}
+            >
               <DialogTrigger render={<Button variant="outline" />}>
                 <Plus className="mr-2 h-4 w-4" /> Add Expense
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[425px]">
+              <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
                 <DialogHeader>
                   <DialogTitle>Add Expense</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={handleExpenseSubmit} className="space-y-4">
+                  {expenseError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {expenseError}
+                    </p>
+                  )}
                   <div className="grid gap-2">
                     <Label htmlFor="tripId">Trip (Optional)</Label>
                     <Select
@@ -318,7 +411,7 @@ export default function FuelExpenses() {
                         val && setExpenseForm({ ...expenseForm, tripId: val === 'none' ? '' : val })
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="tripId">
                         <SelectValue placeholder="Select trip" />
                       </SelectTrigger>
                       <SelectContent>
@@ -340,7 +433,7 @@ export default function FuelExpenses() {
                         setExpenseForm({ ...expenseForm, vehicleId: val === 'none' ? '' : val })
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="expenseVehicleId">
                         <SelectValue placeholder="Select vehicle" />
                       </SelectTrigger>
                       <SelectContent>
@@ -360,7 +453,7 @@ export default function FuelExpenses() {
                       onValueChange={(val) => val && setExpenseForm({ ...expenseForm, type: val })}
                       required
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="type">
                         <SelectValue placeholder="Select type" />
                       </SelectTrigger>
                       <SelectContent>
@@ -380,7 +473,7 @@ export default function FuelExpenses() {
                         id="amount"
                         type="number"
                         min="0"
-                        step="1"
+                        step="0.01"
                         value={expenseForm.amount}
                         onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
                         required
@@ -390,7 +483,7 @@ export default function FuelExpenses() {
                       <Label htmlFor="expDate">Date</Label>
                       <Input
                         id="expDate"
-                        type="datetime-local"
+                        type="date"
                         value={expenseForm.date}
                         onChange={(e) => setExpenseForm({ ...expenseForm, date: e.target.value })}
                         required
@@ -409,7 +502,9 @@ export default function FuelExpenses() {
                     <DialogClose render={<Button variant="outline" type="button" />}>
                       Cancel
                     </DialogClose>
-                    <Button type="submit">Save Expense</Button>
+                    <Button type="submit" disabled={expensePending}>
+                      {expensePending ? 'Saving…' : 'Save expense'}
+                    </Button>
                   </DialogFooter>
                 </form>
               </DialogContent>
@@ -419,23 +514,43 @@ export default function FuelExpenses() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg uppercase text-muted-foreground tracking-wider font-semibold">
-              Fuel Logs
-            </CardTitle>
+            <CardTitle className="font-semibold">Fuel logs</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              tabIndex={0}
+              role="region"
+              aria-label="Fuel logs table"
+            >
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-muted-foreground uppercase bg-muted/50">
                   <tr>
-                    <th className="px-4 py-3 rounded-tl-lg">Vehicle</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Liters</th>
-                    <th className="px-4 py-3 rounded-tr-lg">Fuel Cost</th>
+                    <th scope="col" className="px-4 py-3 rounded-tl-lg">
+                      Vehicle
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Date
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Liters
+                    </th>
+                    <th scope="col" className="px-4 py-3 rounded-tr-lg">
+                      Fuel cost (₹)
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {fuelLoading ? (
+                  {fuelLoadError ? (
+                    <tr>
+                      <td colSpan={4} className="p-3">
+                        <RequestError
+                          message="Could not load fuel logs."
+                          retry={() => void mutate('/api/fuel')}
+                        />
+                      </td>
+                    </tr>
+                  ) : fuelLoading ? (
                     Array(5)
                       .fill(0)
                       .map((_, i) => (
@@ -456,7 +571,7 @@ export default function FuelExpenses() {
                       ))
                   ) : fuelLogs.length > 0 ? (
                     fuelLogs
-                      .slice((fuelPage - 1) * ITEMS_PER_PAGE, fuelPage * ITEMS_PER_PAGE)
+                      .slice((fuelPage - 1) * itemsPerPage, fuelPage * itemsPerPage)
                       .map(
                         (log: {
                           id: string;
@@ -498,69 +613,60 @@ export default function FuelExpenses() {
                 </tbody>
               </table>
             </div>
-            {fuelLogs.length > ITEMS_PER_PAGE && (
-              <div className="mt-4">
-                <Pagination>
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious
-                        href="#"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setFuelPage((p) => Math.max(1, p - 1));
-                        }}
-                        className={fuelPage === 1 ? 'pointer-events-none opacity-50' : ''}
-                      />
-                    </PaginationItem>
-                    <PaginationItem>
-                      <span className="text-sm px-2">
-                        Page {fuelPage} of {Math.ceil(fuelLogs.length / ITEMS_PER_PAGE)}
-                      </span>
-                    </PaginationItem>
-                    <PaginationItem>
-                      <PaginationNext
-                        href="#"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setFuelPage((p) =>
-                            Math.min(Math.ceil(fuelLogs.length / ITEMS_PER_PAGE), p + 1)
-                          );
-                        }}
-                        className={
-                          fuelPage === Math.ceil(fuelLogs.length / ITEMS_PER_PAGE)
-                            ? 'pointer-events-none opacity-50'
-                            : ''
-                        }
-                      />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
-              </div>
-            )}
+            <Pager
+              label="Fuel log pages"
+              page={fuelPage}
+              total={Math.ceil(fuelLogs.length / itemsPerPage)}
+              onChange={setFuelPage}
+            />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg uppercase text-muted-foreground tracking-wider font-semibold">
-              Other Expenses (Toll / Misc)
-            </CardTitle>
+            <CardTitle className="font-semibold">Expenses by trip</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              tabIndex={0}
+              role="region"
+              aria-label="Expenses by trip table"
+            >
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-muted-foreground uppercase bg-muted/50">
                   <tr>
-                    <th className="px-4 py-3 rounded-tl-lg">Trip</th>
-                    <th className="px-4 py-3">Vehicle</th>
-                    <th className="px-4 py-3">Toll</th>
-                    <th className="px-4 py-3">Other</th>
-                    <th className="px-4 py-3">Maint. (Linked)</th>
-                    <th className="px-4 py-3 rounded-tr-lg">Total</th>
+                    <th scope="col" className="px-4 py-3 rounded-tl-lg">
+                      Trip
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Vehicle
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Toll
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Other
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Maint. (Linked)
+                    </th>
+                    <th scope="col" className="px-4 py-3 rounded-tr-lg">
+                      Total
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {expensesLoading ? (
+                  {expensesLoadError ? (
+                    <tr>
+                      <td colSpan={6} className="p-3">
+                        <RequestError
+                          message="Could not load expenses."
+                          retry={() => void mutate('/api/expenses')}
+                        />
+                      </td>
+                    </tr>
+                  ) : expensesLoading ? (
                     Array(5)
                       .fill(0)
                       .map((_, i) => (
@@ -587,13 +693,12 @@ export default function FuelExpenses() {
                       ))
                   ) : tripExpenses.length > 0 ? (
                     tripExpenses
-                      .slice((expensePage - 1) * ITEMS_PER_PAGE, expensePage * ITEMS_PER_PAGE)
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      .map((exp: any, idx: number) => {
+                      .slice((expensePage - 1) * itemsPerPage, expensePage * itemsPerPage)
+                      .map((exp) => {
                         const total = exp.toll + exp.other + exp.maint;
                         return (
                           <tr
-                            key={idx}
+                            key={exp.tripId}
                             className="border-b border-border hover:bg-muted/30 transition-colors"
                           >
                             <td className="px-4 py-3 font-medium">{exp.tripName}</td>
@@ -613,67 +718,88 @@ export default function FuelExpenses() {
                   ) : (
                     <tr>
                       <td colSpan={6} className="text-center py-4 text-muted-foreground">
-                        No expenses found.
+                        No expenses linked to a trip.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            {tripExpenses.length > ITEMS_PER_PAGE && (
-              <div className="mt-4">
-                <Pagination>
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevious
-                        href="#"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setExpensePage((p) => Math.max(1, p - 1));
-                        }}
-                        className={expensePage === 1 ? 'pointer-events-none opacity-50' : ''}
-                      />
-                    </PaginationItem>
-                    <PaginationItem>
-                      <span className="text-sm px-2">
-                        Page {expensePage} of {Math.ceil(tripExpenses.length / ITEMS_PER_PAGE)}
-                      </span>
-                    </PaginationItem>
-                    <PaginationItem>
-                      <PaginationNext
-                        href="#"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          setExpensePage((p) =>
-                            Math.min(Math.ceil(tripExpenses.length / ITEMS_PER_PAGE), p + 1)
-                          );
-                        }}
-                        className={
-                          expensePage === Math.ceil(tripExpenses.length / ITEMS_PER_PAGE)
-                            ? 'pointer-events-none opacity-50'
-                            : ''
-                        }
-                      />
-                    </PaginationItem>
-                  </PaginationContent>
-                </Pagination>
-              </div>
-            )}
+            <Pager
+              label="Trip expense pages"
+              page={expensePage}
+              total={Math.ceil(tripExpenses.length / itemsPerPage)}
+              onChange={setExpensePage}
+            />
           </CardContent>
         </Card>
 
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-6">
-            <h2 className="text-xl font-bold tracking-tight text-center flex items-center justify-center flex-wrap gap-2">
-              TOTAL OPERATIONAL COST (AUTO) = FUEL + MAINTENANCE
-              <span className="text-primary">
-                {isLoading ? (
-                  <Skeleton className="h-7 w-32 inline-block align-middle" />
-                ) : (
-                  totalOpCost.toLocaleString('en-IN')
-                )}
-              </span>
+        {standaloneExpenses.length > 0 && (
+          <section aria-labelledby="standalone-costs" className="rounded-xl border bg-card">
+            <h2 id="standalone-costs" className="border-b px-4 py-4 font-semibold">
+              Expenses without a trip
             </h2>
+            <ul className="divide-y">
+              {standaloneExpenses
+                .slice((standalonePage - 1) * itemsPerPage, standalonePage * itemsPerPage)
+                .map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <p className="font-medium capitalize">
+                        {expense.type.toLowerCase()}
+                        {expense.vehicle ? ` · ${expense.vehicle.registration}` : ''}
+                      </p>
+                      <time dateTime={expense.date} className="text-xs text-muted-foreground">
+                        {new Date(expense.date).toLocaleDateString('en-IN', {
+                          timeZone: 'UTC',
+                          dateStyle: 'medium',
+                        })}
+                      </time>
+                      {expense.notes && (
+                        <p className="mt-1 text-xs text-muted-foreground">{expense.notes}</p>
+                      )}
+                    </div>
+                    <span className="font-medium tabular-nums">
+                      {rupees.format(expense.amount)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+            <div className="px-4 has-[nav]:pb-4">
+              <Pager
+                label="Expenses without a trip pages"
+                page={standalonePage}
+                total={Math.ceil(standaloneExpenses.length / itemsPerPage)}
+                onChange={setStandalonePage}
+              />
+            </div>
+          </section>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Fuel and maintenance subtotal</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {fuelLoadError || expensesLoadError || maintenanceLoadError ? (
+              <RequestError
+                message="Could not load all records for this subtotal."
+                retry={() =>
+                  void Promise.all([
+                    mutate('/api/fuel'),
+                    mutate('/api/expenses'),
+                    mutate('/api/maintenance'),
+                  ])
+                }
+              />
+            ) : isLoading ? (
+              <Skeleton className="h-7 w-32" />
+            ) : (
+              <p className="text-xl font-semibold tabular-nums">{rupees.format(totalOpCost)}</p>
+            )}
           </CardContent>
         </Card>
       </div>
