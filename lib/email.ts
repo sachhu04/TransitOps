@@ -31,7 +31,10 @@ export const sendEmail = async ({
     });
     return { success: true, info };
   } catch (error) {
-    console.error('EmailJS error:', error);
-    return { success: false, error };
+    console.error('EmailJS error details:', {
+    status: (error as any)?.status,
+    text: (error as any)?.text,
+    message: (error as any)?.message,
+  });
   }
 };
