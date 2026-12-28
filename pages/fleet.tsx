@@ -18,6 +18,8 @@ import {
   Search,
   SlidersHorizontal,
   ChevronDown,
+  ChevronUp,
+  ArrowUpDown,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -101,6 +103,7 @@ export default function Fleet() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState('');
   const user = useSessionUser();
+  const canManageVehicles = user.role === 'ADMIN' || user.role === 'FLEET_MANAGER';
 
   const {
     data: vehicles,
@@ -238,7 +241,8 @@ export default function Fleet() {
         ),
       },
       {
-        accessorKey: 'make',
+        id: 'make',
+        accessorFn: ({ make, model }) => `${make} ${model}`,
         header: 'Make & Model',
         cell: ({ row }) => (
           <div>
@@ -306,7 +310,7 @@ export default function Fleet() {
       },
     ];
 
-    if (user?.role !== 'FINANCIAL_ANALYST') {
+    if (canManageVehicles) {
       cols.push({
         id: 'actions',
         enableHiding: false,
@@ -361,7 +365,7 @@ export default function Fleet() {
 
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [canManageVehicles]);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -415,10 +419,10 @@ export default function Fleet() {
             <p className="text-sm text-muted-foreground">Manage and track your entire fleet.</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleExportPDF}>
+            <Button variant="outline" onClick={handleExportPDF} disabled={!vehicles?.length}>
               <Download className="mr-2 h-4 w-4" /> Export PDF
             </Button>
-            {user?.role !== 'FINANCIAL_ANALYST' && (
+            {canManageVehicles && (
               <Button onClick={handleOpenAddDialog}>
                 <Plus className="mr-2 h-4 w-4" /> Add Vehicle
               </Button>
@@ -428,14 +432,22 @@ export default function Fleet() {
 
         <Card className="p-0 border-0 shadow-sm sm:border sm:p-1 overflow-hidden bg-card">
           <div className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-border">
-            <div className="relative w-full sm:max-w-sm">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search registration, make, model, state..."
-                value={globalFilter ?? ''}
-                onChange={(e) => setGlobalFilter(e.target.value)}
-                className="pl-9 bg-muted/50"
-              />
+            <div className="w-full space-y-1.5 sm:max-w-sm">
+              <Label htmlFor="vehicle-search">Search vehicles</Label>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"
+                />
+                <Input
+                  id="vehicle-search"
+                  type="search"
+                  placeholder="Registration, make, model, or state"
+                  value={globalFilter ?? ''}
+                  onChange={(e) => setGlobalFilter(e.target.value)}
+                  className="pl-9 bg-muted/50"
+                />
+              </div>
             </div>
 
             <DropdownMenu>
@@ -443,7 +455,7 @@ export default function Fleet() {
                 render={<Button variant="outline" className="ml-auto w-full sm:w-auto" />}
               >
                 <SlidersHorizontal className="mr-2 h-4 w-4" />
-                View
+                Columns
                 <ChevronDown className="ml-2 h-4 w-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -466,17 +478,43 @@ export default function Fleet() {
             </DropdownMenu>
           </div>
 
-          <div className="rounded-md overflow-x-auto">
-            <Table>
+          <div className="min-w-0">
+            <Table aria-label="Vehicle registry">
               <TableHeader className="bg-muted/50">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
+                      const sort = header.column.getIsSorted();
+                      const label = header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext());
+                      const SortIcon =
+                        sort === 'asc' ? ChevronUp : sort === 'desc' ? ChevronDown : ArrowUpDown;
                       return (
-                        <TableHead key={header.id} className="whitespace-nowrap">
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
+                        <TableHead
+                          key={header.id}
+                          scope="col"
+                          aria-sort={
+                            sort === 'asc'
+                              ? 'ascending'
+                              : sort === 'desc'
+                                ? 'descending'
+                                : undefined
+                          }
+                        >
+                          {header.column.getCanSort() ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={header.column.getToggleSortingHandler()}
+                              className="gap-1.5"
+                            >
+                              {label} <SortIcon aria-hidden="true" className="size-3.5" />
+                            </Button>
+                          ) : (
+                            label
+                          )}
                         </TableHead>
                       );
                     })}
@@ -486,7 +524,7 @@ export default function Fleet() {
               <TableBody>
                 {vehicleError ? (
                   <TableRow>
-                    <TableCell colSpan={columns.length}>
+                    <TableCell colSpan={table.getVisibleLeafColumns().length}>
                       <RequestError
                         message="Could not load vehicles."
                         retry={() => void mutateVehicles()}
@@ -521,8 +559,25 @@ export default function Fleet() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={columns.length} className="h-24 text-center">
-                      No results.
+                    <TableCell
+                      colSpan={table.getVisibleLeafColumns().length}
+                      className="h-24 text-center"
+                    >
+                      {globalFilter ? (
+                        <div className="space-y-2 py-4">
+                          <p>No vehicles match your search.</p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setGlobalFilter('')}
+                          >
+                            Clear search
+                          </Button>
+                        </div>
+                      ) : (
+                        'No vehicles have been added yet.'
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

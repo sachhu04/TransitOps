@@ -4,11 +4,12 @@ import { useSessionUser } from '@/components/auth/SessionGate';
 import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
-import { Plus, Search, MoreVertical, ShieldAlert, Filter, Download } from 'lucide-react';
+import { Plus, Search, MoreVertical, ShieldAlert, Download } from 'lucide-react';
 import useSWR from 'swr';
 import { exportToPDF } from '@/utils/pdfExport';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,6 +46,23 @@ import {
 } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
+
+const driverStatuses = {
+  ALL: 'All statuses',
+  AVAILABLE: 'Available',
+  ON_TRIP: 'On trip',
+  OFF_DUTY: 'Off duty',
+  SUSPENDED: 'Suspended',
+};
+
+const driverSortOptions = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  name: 'Name',
+  safetyScore: 'Safety score',
+  licenseExpiry: 'License expiry',
+  status: 'Status',
+};
 
 export default function Drivers() {
   const [search, setSearch] = useState('');
@@ -215,23 +233,24 @@ export default function Drivers() {
             </Button>
             {canAddDriver && (
               <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-                <DialogTrigger>
-                  <div
-                    onClick={() =>
-                      setFormData({
-                        name: '',
-                        licenseNumber: '',
-                        licenseCategory: '',
-                        licenseExpiry: '',
-                        contactNumber: '',
-                        safetyScore: 100,
-                        status: 'AVAILABLE',
-                      })
-                    }
-                    className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-                  >
-                    <Plus className="mr-2 h-4 w-4" /> Add Driver
-                  </div>
+                <DialogTrigger
+                  render={
+                    <Button
+                      onClick={() =>
+                        setFormData({
+                          name: '',
+                          licenseNumber: '',
+                          licenseCategory: '',
+                          licenseExpiry: '',
+                          contactNumber: '',
+                          safetyScore: 100,
+                          status: 'AVAILABLE',
+                        })
+                      }
+                    />
+                  }
+                >
+                  <Plus className="size-4" aria-hidden="true" /> Add Driver
                 </DialogTrigger>
                 <DialogContent>
                   <form onSubmit={handleSave}>
@@ -239,18 +258,21 @@ export default function Drivers() {
                       <DialogTitle>Add New Driver</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 gap-4 min-[380px]:grid-cols-2">
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">Full Name</label>
+                          <Label htmlFor="new-driver-name">Full Name</Label>
                           <Input
+                            id="new-driver-name"
                             required
                             value={formData.name}
                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">Contact Number</label>
+                          <Label htmlFor="new-driver-contact">Contact Number</Label>
                           <Input
+                            id="new-driver-contact"
+                            type="tel"
                             required
                             placeholder="+91XXXXXXXXXX"
                             value={formData.contactNumber}
@@ -260,8 +282,9 @@ export default function Drivers() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">License Number</label>
+                          <Label htmlFor="new-driver-license">License Number</Label>
                           <Input
+                            id="new-driver-license"
                             required
                             placeholder="MH1420210009823"
                             value={formData.licenseNumber}
@@ -276,8 +299,9 @@ export default function Drivers() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">License Category</label>
+                          <Label htmlFor="new-driver-category">License Category</Label>
                           <Input
+                            id="new-driver-category"
                             required
                             placeholder="LMV, HMV"
                             value={formData.licenseCategory}
@@ -287,8 +311,9 @@ export default function Drivers() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">License Expiry</label>
+                          <Label htmlFor="new-driver-expiry">License Expiry</Label>
                           <Input
+                            id="new-driver-expiry"
                             type="date"
                             required
                             value={formData.licenseExpiry}
@@ -298,8 +323,9 @@ export default function Drivers() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-sm font-medium">Safety Score</label>
+                          <Label htmlFor="new-driver-safety">Safety Score</Label>
                           <Input
+                            id="new-driver-safety"
                             type="number"
                             step="0.1"
                             min="0"
@@ -310,19 +336,20 @@ export default function Drivers() {
                             }
                           />
                         </div>
-                        <div className="space-y-2 col-span-2">
-                          <label className="text-sm font-medium">Status</label>
+                        <div className="space-y-2 min-[380px]:col-span-2">
+                          <Label htmlFor="new-driver-status">Status</Label>
                           <Select
+                            items={driverStatuses}
                             value={formData.status}
                             onValueChange={(v) => setFormData({ ...formData, status: v as string })}
                           >
-                            <SelectTrigger>
+                            <SelectTrigger id="new-driver-status" className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-                              <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
-                              <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
+                              <SelectItem value="AVAILABLE">Available</SelectItem>
+                              <SelectItem value="OFF_DUTY">Off duty</SelectItem>
+                              <SelectItem value="SUSPENDED">Suspended</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
@@ -409,46 +436,66 @@ export default function Drivers() {
           </Card>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4 items-center w-full">
-          <div className="relative flex-1 w-full max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search drivers by name or license..."
-              className="pl-10 bg-card"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_minmax(0,10rem)]">
+          <div className="space-y-1.5">
+            <Label htmlFor="driver-search">Search drivers</Label>
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="driver-search"
+                type="search"
+                placeholder="Name or license number"
+                className="bg-card pl-9"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
           </div>
-
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as string)}>
-            <SelectTrigger className="w-[180px]">
-              <div className="flex items-center gap-2">
-                <Filter className="h-4 w-4" />
-                <span>{statusFilter === 'ALL' ? 'All Statuses' : statusFilter}</span>
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Statuses</SelectItem>
-              <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-              <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
-              <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
-              <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={sortBy} onValueChange={(v) => setSortBy(v as string)}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="newest">Newest</SelectItem>
-              <SelectItem value="oldest">Oldest</SelectItem>
-              <SelectItem value="name">Name</SelectItem>
-              <SelectItem value="safetyScore">Safety Score</SelectItem>
-              <SelectItem value="licenseExpiry">License Expiry</SelectItem>
-              <SelectItem value="status">Status</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="space-y-1.5">
+            <Label htmlFor="driver-status">Status</Label>
+            <Select
+              items={driverStatuses}
+              value={statusFilter}
+              onValueChange={(value) => {
+                if (value) setStatusFilter(value);
+              }}
+            >
+              <SelectTrigger id="driver-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(driverStatuses).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="driver-sort">Sort by</Label>
+            <Select
+              items={driverSortOptions}
+              value={sortBy}
+              onValueChange={(value) => {
+                if (value) setSortBy(value);
+              }}
+            >
+              <SelectTrigger id="driver-sort" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(driverSortOptions).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -486,7 +533,25 @@ export default function Drivers() {
               ))
           ) : displayDrivers.length === 0 ? (
             <div className="col-span-full text-center text-muted-foreground py-8">
-              No drivers found.
+              <p>
+                {search || statusFilter !== 'ALL'
+                  ? 'No drivers match these filters.'
+                  : 'No drivers have been added yet.'}
+              </p>
+              {(search || statusFilter !== 'ALL') && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('ALL');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
             </div>
           ) : (
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -524,10 +589,16 @@ export default function Drivers() {
                           </div>
                         </div>
                         <DropdownMenu>
-                          <DropdownMenuTrigger>
-                            <div className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground h-8 w-8 -mr-2">
-                              <MoreVertical className="h-4 w-4" />
-                            </div>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Actions for ${driver.name}`}
+                              />
+                            }
+                          >
+                            <MoreVertical aria-hidden="true" className="size-4" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => handleOpenView(driver)}>
@@ -612,18 +683,21 @@ export default function Drivers() {
               <DialogTitle>Edit Driver</DialogTitle>
             </DialogHeader>
             <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 min-[380px]:grid-cols-2">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Full Name</label>
+                  <Label htmlFor="edit-driver-name">Full Name</Label>
                   <Input
+                    id="edit-driver-name"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Contact Number</label>
+                  <Label htmlFor="edit-driver-contact">Contact Number</Label>
                   <Input
+                    id="edit-driver-contact"
+                    type="tel"
                     required
                     placeholder="+91XXXXXXXXXX"
                     value={formData.contactNumber}
@@ -631,8 +705,9 @@ export default function Drivers() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">License Number</label>
+                  <Label htmlFor="edit-driver-license">License Number</Label>
                   <Input
+                    id="edit-driver-license"
                     required
                     placeholder="MH1420210009823"
                     value={formData.licenseNumber}
@@ -644,8 +719,9 @@ export default function Drivers() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">License Category</label>
+                  <Label htmlFor="edit-driver-category">License Category</Label>
                   <Input
+                    id="edit-driver-category"
                     required
                     placeholder="LMV, HMV"
                     value={formData.licenseCategory}
@@ -653,8 +729,9 @@ export default function Drivers() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">License Expiry</label>
+                  <Label htmlFor="edit-driver-expiry">License Expiry</Label>
                   <Input
+                    id="edit-driver-expiry"
                     type="date"
                     required
                     value={formData.licenseExpiry}
@@ -662,8 +739,9 @@ export default function Drivers() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Safety Score</label>
+                  <Label htmlFor="edit-driver-safety">Safety Score</Label>
                   <Input
+                    id="edit-driver-safety"
                     type="number"
                     step="0.1"
                     min="0"
@@ -674,22 +752,23 @@ export default function Drivers() {
                     }
                   />
                 </div>
-                <div className="space-y-2 col-span-2">
-                  <label className="text-sm font-medium">Status</label>
+                <div className="space-y-2 min-[380px]:col-span-2">
+                  <Label htmlFor="edit-driver-status">Status</Label>
                   <Select
+                    items={driverStatuses}
                     value={formData.status}
                     onValueChange={(v) => setFormData({ ...formData, status: v as string })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="edit-driver-status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
+                      <SelectItem value="AVAILABLE">Available</SelectItem>
                       {selectedDriver?.status === 'ON_TRIP' && (
-                        <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
+                        <SelectItem value="ON_TRIP">On trip</SelectItem>
                       )}
-                      <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
-                      <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
+                      <SelectItem value="OFF_DUTY">Off duty</SelectItem>
+                      <SelectItem value="SUSPENDED">Suspended</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

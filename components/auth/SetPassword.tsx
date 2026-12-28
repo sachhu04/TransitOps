@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import AuthLayout, { AuthMessage, authInputClass, authLinkClass } from './AuthLayout';
@@ -7,8 +7,14 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export default function SetPassword({ mode }: { mode: 'reset' | 'setup' }) {
   const router = useRouter();
+  // Static pages cannot read the URL token until the router is ready on the client.
+  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -95,7 +101,7 @@ export default function SetPassword({ mode }: { mode: 'reset' | 'setup' }) {
         <Link href="/login" className={buttonVariants({ className: 'h-11 w-full' })}>
           Sign in
         </Link>
-      ) : !router.isReady ? (
+      ) : !hydrated || !router.isReady ? (
         <p role="status" className="text-sm text-muted-foreground">
           Checking your link…
         </p>
