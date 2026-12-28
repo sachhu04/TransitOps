@@ -1,31 +1,32 @@
-import * as React from 'react';
+import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
-
-import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
 
 export function ModeToggle() {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
 
-  if (!mounted) {
-    return <div className="w-[72px] h-[24px]" />; // placeholder to prevent layout shift
-  }
+  const dark = mounted && resolvedTheme === 'dark';
+  const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
 
   return (
-    <div className="flex items-center space-x-2">
-      <Sun className="h-4 w-4 text-muted-foreground" />
-      <Switch
-        checked={theme === 'dark'}
-        onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
-        aria-label="Toggle theme"
-      />
-      <Moon className="h-4 w-4 text-muted-foreground" />
-    </div>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="size-9 text-muted-foreground dark:hover:text-foreground"
+      aria-label={label}
+      title={label}
+      disabled={!mounted}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+    >
+      {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+    </Button>
   );
 }

@@ -148,7 +148,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 motion-safe:animate-page-enter">
       <Head>
         <title>Dashboard | TransitOps</title>
       </Head>

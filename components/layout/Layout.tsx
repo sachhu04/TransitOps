@@ -1,11 +1,27 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { useRouter } from 'next/router';
 import Sidebar from './Sidebar';
 import TopNav from './TopNav';
 
 export default function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLElement>(null);
+  const { pathname } = useRouter();
+
+  useEffect(() => {
+    if (!window.location.hash) content.current?.scrollTo(0, 0);
+  }, [pathname]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeDrawerOnDesktop = () => {
+      if (desktop.matches) setMenuOpen(false);
+    };
+    desktop.addEventListener('change', closeDrawerOnDesktop);
+    return () => desktop.removeEventListener('change', closeDrawerOnDesktop);
+  }, []);
 
   return (
     <div className="flex h-dvh overflow-hidden">
@@ -35,6 +51,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           onMenuClick={() => setMenuOpen(true)}
         />
         <main
+          ref={content}
           id="main-content"
           tabIndex={-1}
           className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 lg:p-6"

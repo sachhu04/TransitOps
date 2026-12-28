@@ -19,6 +19,13 @@ const rupees = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 0,
 });
 
+const compactRupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
 export function FinanceTrend({
   period,
   className,
@@ -34,7 +41,9 @@ export function FinanceTrend({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Recorded revenue and costs</CardTitle>
+        <CardTitle>
+          <h2>Recorded revenue and costs</h2>
+        </CardTitle>
         <CardDescription>
           {period === 'week' ? 'Last 7 days' : 'Last 6 months'} · INR · UTC
         </CardDescription>
@@ -58,14 +67,30 @@ export function FinanceTrend({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.points}>
                   <CartesianGrid stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="name" fontSize={11} tickLine={false} minTickGap={22} />
+                  <XAxis
+                    dataKey="name"
+                    fontSize={11}
+                    tickLine={false}
+                    minTickGap={22}
+                    tick={{ fill: 'var(--muted-foreground)' }}
+                  />
                   <YAxis
                     width={56}
                     fontSize={11}
                     tickLine={false}
-                    tickFormatter={(value) => rupees.format(Number(value))}
+                    tickFormatter={(value) => compactRupees.format(Number(value))}
+                    tick={{ fill: 'var(--muted-foreground)' }}
                   />
-                  <Tooltip formatter={(value) => rupees.format(Number(value))} />
+                  <Tooltip
+                    formatter={(value) => rupees.format(Number(value))}
+                    contentStyle={{
+                      backgroundColor: 'var(--popover)',
+                      color: 'var(--popover-foreground)',
+                      borderColor: 'var(--border)',
+                      borderRadius: 8,
+                    }}
+                    labelStyle={{ color: 'var(--popover-foreground)' }}
+                  />
                   <Legend />
                   <Line
                     dataKey="revenue"
@@ -86,7 +111,9 @@ export function FinanceTrend({
               </ResponsiveContainer>
             </div>
             <details className="mt-4 text-sm">
-              <summary className="cursor-pointer font-medium">View chart values</summary>
+              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                View chart values
+              </summary>
               <table className="mt-2 w-full text-left">
                 <thead>
                   <tr>
