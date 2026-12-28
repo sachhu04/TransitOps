@@ -1,3 +1,5 @@
+import { allowAccountAttempt } from '@/lib/account-rate-limit';
+import { accountLink, escapeHtml, hashLinkToken } from '@/lib/account-links';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../lib/prisma';
 import { z } from 'zod';
@@ -8,7 +10,9 @@ const forgotPasswordSchema = z.object({
   email: z.string().email('Invalid email address'),
 });
 
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const externalResponse = {
+  message: 'If an account with that email exists, we have sent a password reset link to it.',
+};
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -23,43 +27,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { email } = validation.data;
 
-    // Rate Limiting Check
-    const rateLimitCheck = await prisma.rateLimit.findFirst({
-      where: {
-        identifier: email,
-        action: 'PASSWORD_RESET',
-        createdAt: {
-          gt: new Date(Date.now() - RATE_LIMIT_WINDOW_MS),
-        },
-      },
-    });
-
-    if (rateLimitCheck) {
-      // To prevent enumeration, still return 200, but don't process
-      return res.status(200).json({
-        message: 'If an account with that email exists, we have sent a password reset link to it.',
-      });
+    if (!(await allowAccountAttempt(email, 'PASSWORD_RESET'))) {
+      return res.status(200).json(externalResponse);
     }
-
-    // Record this attempt
-    await prisma.rateLimit.create({
-      data: {
-        identifier: email,
-        action: 'PASSWORD_RESET',
-      },
-    });
 
     const targetUser = await prisma.user.findUnique({ where: { email } });
 
     // We always return 200 to prevent User Enumeration, even if the user doesn't exist.
-    if (!targetUser) {
-      return res.status(200).json({
-        message: 'If an account with that email exists, we have sent a password reset link to it.',
-      });
+    if (!targetUser?.password || targetUser.isArchived) {
+      return res.status(200).json(externalResponse);
     }
 
     const rawToken = crypto.randomBytes(32).toString('hex');
-    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const resetLink = accountLink('/reset-password', rawToken);
+    const hashedToken = hashLinkToken(rawToken);
     const tokenExpiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
     await prisma.user.update({
@@ -70,17 +51,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       },
     });
 
-    // Construct magic link
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `http://${req.headers.host}`;
-    const resetLink = `${baseUrl}/reset-password?token=${rawToken}`;
-
-    // Send email using Nodemailer
+    // Send the reset link
     const { success, error } = await sendEmail({
       to: email,
       subject: 'TransitOps Password Reset',
       html: `
         <h1>Password Reset Request</h1>
-        <p>Hi ${targetUser.name},</p>
+        <p>Hi ${escapeHtml(targetUser.name)},</p>
         <p>We received a request to reset your password for TransitOps.</p>
         <p>Please click the link below to set a new password:</p>
         <a href="${resetLink}" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: #fff; text-decoration: none; border-radius: 5px;">Reset Password</a>
@@ -90,13 +67,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
 
     if (!success) {
-      console.error('Nodemailer error:', error);
+      console.error('Account email failed:', error);
       // We still return 200 to prevent enumeration, but log the error on the server
     }
 
-    return res.status(200).json({
-      message: 'If an account with that email exists, we have sent a password reset link to it.',
-    });
+    return res.status(200).json(externalResponse);
   } catch (error) {
     console.error('Forgot password error:', error);
     return res.status(500).json({ message: 'Internal server error' });

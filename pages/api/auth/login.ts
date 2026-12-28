@@ -1,3 +1,4 @@
+import { allowAccountAttempt } from '@/lib/account-rate-limit';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { Role } from '@prisma/client';
 import bcrypt from 'bcrypt';
@@ -30,6 +31,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const { email, password, role, rememberMe } = parsed.data;
+    if (!(await allowAccountAttempt(email, 'LOGIN'))) {
+      return res
+        .status(429)
+        .json({ message: 'Too many sign-in attempts. Try again in 15 minutes.' });
+    }
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user?.password || user.isArchived || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
@@ -39,7 +45,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const maxAge = (rememberMe ? 30 : 1) * SECONDS_PER_DAY;
-    setSessionCookie(res, generateToken(user.id, maxAge), maxAge);
+    setSessionCookie(res, generateToken(user.id, maxAge, user.sessionVersion), maxAge);
     return res.status(200).json({ user: { id: user.id, name: user.name, email, role: user.role } });
   } catch (error) {
     console.error('Login failed:', error);

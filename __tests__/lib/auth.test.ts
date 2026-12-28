@@ -28,12 +28,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe('browser sessions', () => {
   it('requires a configured signing key', () => {
     vi.stubEnv('JWT_SECRET', '');
-    expect(() => generateToken(user.id, 60)).toThrow('Configure JWT_SECRET');
+    expect(() => generateToken(user.id, 60, 0)).toThrow('Configure JWT_SECRET');
   });
 
   it('accepts a signed session and rejects expired or invalid values', () => {
-    expect(verifyToken(generateToken(user.id, 60))).toBe(user.id);
-    expect(verifyToken(generateToken(user.id, -10))).toBeNull();
+    expect(verifyToken(generateToken(user.id, 60, 0))).toEqual({ id: user.id, sessionVersion: 0 });
+    expect(verifyToken(generateToken(user.id, -10, 0))).toBeNull();
     expect(verifyToken('invalid')).toBeNull();
   });
 
@@ -50,13 +50,13 @@ describe('browser sessions', () => {
     vi.mocked(prisma.user.findFirst)
       .mockResolvedValueOnce(user as Awaited<ReturnType<typeof prisma.user.findFirst>>)
       .mockResolvedValueOnce(null);
-    const req = { cookies: { token: generateToken(user.id, 60) } } as unknown as NextApiRequest;
+    const req = { cookies: { token: generateToken(user.id, 60, 0) } } as unknown as NextApiRequest;
     const res = response();
     const handler = vi.fn();
 
     await requireAuth(handler)(req, res);
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
-      where: { id: user.id, isArchived: false },
+      where: { id: user.id, isArchived: false, sessionVersion: 0 },
       select: { id: true, name: true, email: true, role: true },
     });
     expect(handler).toHaveBeenCalledWith(req, res, user);

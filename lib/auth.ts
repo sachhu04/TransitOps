@@ -18,16 +18,25 @@ function signingKey() {
   return key;
 }
 
-export function generateToken(userId: string, maxAge: number) {
-  return jwt.sign({}, signingKey(), { subject: userId, expiresIn: maxAge, algorithm: 'HS256' });
+export function generateToken(userId: string, maxAge: number, sessionVersion: number) {
+  return jwt.sign({ sessionVersion }, signingKey(), {
+    subject: userId,
+    expiresIn: maxAge,
+    algorithm: 'HS256',
+  });
 }
 
 export function verifyToken(token: string) {
   const key = signingKey();
   try {
     const payload = jwt.verify(token, key, { algorithms: ['HS256'] });
-    if (typeof payload === 'object' && payload.sub && typeof payload.exp === 'number') {
-      return payload.sub;
+    if (
+      typeof payload === 'object' &&
+      payload.sub &&
+      typeof payload.exp === 'number' &&
+      Number.isInteger(payload.sessionVersion)
+    ) {
+      return { id: payload.sub, sessionVersion: payload.sessionVersion as number };
     }
   } catch {
     return null;
@@ -53,12 +62,19 @@ export function requireAuth(
       return res.status(401).json({ message: 'Sign in to continue' });
     }
 
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? '') &&
+      ['cross-site', 'same-site'].includes(req.headers?.['sec-fetch-site'] ?? '')
+    ) {
+      return res.status(403).json({ message: 'Cross-origin request refused' });
+    }
+
     let user: SessionUser | null;
     try {
-      const userId = verifyToken(token);
-      user = userId
+      const session = verifyToken(token);
+      user = session
         ? await prisma.user.findFirst({
-            where: { id: userId, isArchived: false },
+            where: { ...session, isArchived: false },
             select: { id: true, name: true, email: true, role: true },
           })
         : null;

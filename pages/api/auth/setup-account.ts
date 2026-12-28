@@ -1,14 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../lib/prisma';
 import bcrypt from 'bcrypt';
-import { z } from 'zod';
 import { sendEmail } from '../../../lib/email';
-import crypto from 'crypto';
-
-const setupSchema = z.object({
-  token: z.string().min(1, 'Token is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-});
+import { accountLinkSchema, escapeHtml, hashLinkToken } from '@/lib/account-links';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -16,13 +10,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const validation = setupSchema.safeParse(req.body);
+    const validation = accountLinkSchema.safeParse(req.body);
     if (!validation.success) {
       return res.status(400).json({ message: validation.error.issues[0].message });
     }
 
     const { token, password } = validation.data;
-    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const hashedToken = hashLinkToken(token);
 
     const invitation = await prisma.invitation.findUnique({ where: { token: hashedToken } });
 
@@ -38,16 +32,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = await prisma.user.create({
-      data: {
-        email: invitation.email,
-        name: invitation.name,
-        role: invitation.role,
-        password: hashedPassword,
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.invitation.deleteMany({
+        where: { id: invitation.id, token: hashedToken, expiresAt: { gt: new Date() } },
+      });
+      if (!count) return null;
+      return tx.user.create({
+        data: {
+          email: invitation.email,
+          name: invitation.name,
+          role: invitation.role,
+          password: hashedPassword,
+        },
+      });
     });
-
-    await prisma.invitation.delete({ where: { id: invitation.id } });
+    if (!user) return res.status(400).json({ message: 'Invalid or expired invite token' });
 
     // Send confirmation email
     await sendEmail({
@@ -55,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       subject: 'TransitOps Account Activated',
       html: `
         <h1>Account Activated Successfully</h1>
-        <p>Hi ${user.name},</p>
+        <p>Hi ${escapeHtml(user.name)},</p>
         <p>Your password has been successfully created and your TransitOps account is now active.</p>
         <p>If you did not perform this action, please contact your administrator immediately.</p>
       `,
