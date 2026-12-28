@@ -1,6 +1,15 @@
+import { VehicleStatus, type Prisma } from '@prisma/client';
+import { z } from 'zod';
+import type { DashboardMetrics } from '@/lib/operations-types';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../lib/prisma';
 import { requireAuth } from '../../../lib/auth';
+
+const filters = z.object({
+  region: z.string().max(100).optional(),
+  type: z.string().max(100).optional(),
+  status: z.enum(VehicleStatus).optional(),
+});
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -10,14 +19,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // eslint-disable-next-line unused-imports/no-unused-vars
   return requireAuth(async (req, res, user) => {
     try {
-      const { region, type, status } = req.query;
-
-      // Base query for vehicles
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const vehicleWhere: any = {};
-      if (type) vehicleWhere.type = type as string;
-      if (status) vehicleWhere.status = status as string;
-      if (region) vehicleWhere.region = region as string;
+      const parsed = filters.safeParse(req.query);
+      if (!parsed.success) return res.status(400).json({ message: 'Invalid dashboard filters' });
+      const vehicleWhere: Prisma.VehicleWhereInput = { ...parsed.data, isArchived: false };
 
       const [
         vehicleCounts,
@@ -42,7 +46,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           where: { vehicle: vehicleWhere },
         }),
         prisma.maintenanceLog.aggregate({ _sum: { cost: true }, where: { vehicle: vehicleWhere } }),
-        prisma.driver.groupBy({ by: ['status'], _count: { _all: true } }),
+        prisma.driver.groupBy({
+          by: ['status'],
+          where: { isArchived: false },
+          _count: { _all: true },
+        }),
       ]);
 
       let totalVehicles = 0;
@@ -75,6 +83,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const totalFuel = totalFuelAgg._sum.liters || 0;
 
       const metrics = {
+        totalVehicles,
         activeVehicles,
         availableVehicles,
         maintenanceVehicles,
@@ -88,7 +97,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         availableDrivers,
         offDutyDrivers,
         suspendedDrivers,
-      };
+      } satisfies DashboardMetrics & { pendingTrips: number };
 
       res.status(200).json(metrics);
     } catch (error) {

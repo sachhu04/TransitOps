@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { accountPasswordSchema } from '../lib/account-links';
+import { PrismaClient, type DriverStatus, type Prisma, type VehicleStatus } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -144,19 +145,21 @@ const indianCities = [
 ];
 
 async function main() {
-  console.log('Seeding database...');
-  await prisma.expense.deleteMany({});
-  await prisma.trip.deleteMany({});
-  await prisma.maintenanceLog.deleteMany({});
-  await prisma.fuelLog.deleteMany({});
-  await prisma.vehicle.deleteMany({});
-  await prisma.driver.deleteMany({});
-  await prisma.user.deleteMany({});
+  const database = new URL(process.env.DATABASE_URL ?? '');
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(database.hostname)) {
+    throw new Error('Demo seed requires a disposable localhost database.');
+  }
+  const demoPassword = accountPasswordSchema.parse(process.env.TRANSITOPS_DEMO_PASSWORD);
+  const counts = await Promise.all([
+    prisma.user.count(),
+    prisma.vehicle.count(),
+    prisma.driver.count(),
+  ]);
+  if (counts.some((count) => count > 0)) throw new Error('Demo seed requires an empty database.');
+  const password = await bcrypt.hash(demoPassword, 10);
 
-  // 1. Create Default Users (RBAC)
-  const password = await bcrypt.hash('password123', 10);
-
-  const users = [
+  const users: Prisma.UserCreateManyInput[] = [
+    { email: 'admin@transitops.in', name: 'Administrator', role: 'ADMIN', password },
     { email: 'manager@transitops.in', name: 'Fleet Manager', role: 'FLEET_MANAGER', password },
     { email: 'dispatcher@transitops.in', name: 'Dispatcher', role: 'DISPATCHER', password },
     { email: 'safety@transitops.in', name: 'Safety Officer', role: 'SAFETY_OFFICER', password },
@@ -168,10 +171,7 @@ async function main() {
     },
   ];
 
-  for (const user of users) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await prisma.user.create({ data: user as any });
-  }
+  await prisma.user.createMany({ data: users });
   console.log('Users seeded');
 
   // 2. Seed Vehicles
@@ -189,10 +189,9 @@ async function main() {
     uniqueRegs.add(registration);
 
     // Weighted status
-    let status = 'AVAILABLE';
+    let status: VehicleStatus = 'AVAILABLE';
     const rand = Math.random();
-    if (rand > 0.6 && rand < 0.85) status = 'ON_TRIP';
-    else if (rand >= 0.85 && rand < 0.95) status = 'IN_SHOP';
+    if (rand >= 0.85 && rand < 0.95) status = 'IN_SHOP';
     else if (rand >= 0.95) status = 'RETIRED';
 
     vehiclesData.push({
@@ -201,8 +200,7 @@ async function main() {
       model: vModel.model,
       year: 2024 - Math.floor(Math.random() * 8),
       type: vModel.type,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      status: status as any,
+      status,
       mileage: mileage,
       capacity: vModel.capacity,
       acquisitionCost: cost,
@@ -287,7 +285,7 @@ async function main() {
     return `+91${[9, 8, 7, 6][Math.floor(Math.random() * 4)]}${Math.floor(Math.random() * 900000000 + 100000000)}`;
   }
 
-  const driverStatuses = ['AVAILABLE', 'ON_TRIP', 'OFF_DUTY', 'SUSPENDED'];
+  const driverStatuses: DriverStatus[] = ['AVAILABLE', 'OFF_DUTY', 'SUSPENDED'];
   const createdDrivers = [];
 
   for (let i = 0; i < 40; i++) {
@@ -318,8 +316,7 @@ async function main() {
         safetyScore,
         experienceYears,
         tripsCompleted,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        status: status as any,
+        status,
         contactNumber,
         avatar,
       },
@@ -339,9 +336,8 @@ async function main() {
       destination = indianCities[Math.floor(Math.random() * indianCities.length)];
     }
 
-    let tripStatus = 'COMPLETED';
-    if (vehicle.status === 'ON_TRIP' && driver.status === 'ON_TRIP') tripStatus = 'DISPATCHED';
-
+    const arrival = new Date(Date.now() - i * 86_400_000);
+    const departure = new Date(arrival.getTime() - 4 * 3_600_000);
     const trip = await prisma.trip.create({
       data: {
         source,
@@ -351,13 +347,12 @@ async function main() {
         cargo: 'Electronics/FMCG',
         distance: Math.floor(Math.random() * 800) + 50,
         weight: Math.min(vehicle.capacity, Math.floor(Math.random() * 1000) + 100),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        status: tripStatus as any,
+        status: 'COMPLETED',
         revenue: Math.floor(Math.random() * 20000) + 5000,
-        scheduledDeparture: new Date(),
-        estimatedArrival: new Date(
-          Date.now() + 1000 * 60 * 60 * Math.floor(Math.random() * 24 + 4)
-        ),
+        scheduledDeparture: departure,
+        estimatedArrival: arrival,
+        actualDeparture: departure,
+        actualArrival: arrival,
       },
     });
     createdTrips.push(trip);

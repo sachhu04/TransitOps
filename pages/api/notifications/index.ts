@@ -15,7 +15,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       let maintenanceVehicles: any[] = [];
       let pendingTrips = 0;
 
-      const thirtyDaysFromNow = new Date();
+      const now = new Date();
+      const thirtyDaysFromNow = new Date(now);
+      const displayDate = new Intl.DateTimeFormat('en-IN', {
+        dateStyle: 'medium',
+        timeZone: 'UTC',
+      });
       thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
 
       const fetchPromises = [];
@@ -66,8 +71,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         notifications.push({
           id: `driver-${driver.id}`,
           type: 'warning',
-          title: 'License Expiring',
-          description: `${driver.name}'s license is expiring on ${new Date(driver.licenseExpiry).toLocaleDateString()}`,
+          title: driver.licenseExpiry <= now ? 'License expired' : 'License expiring soon',
+          description: `${driver.name} · Recorded expiry ${displayDate.format(driver.licenseExpiry)}`,
           date: new Date(),
         });
       });

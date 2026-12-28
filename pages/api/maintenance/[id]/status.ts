@@ -1,46 +1,32 @@
-import { NextApiRequest, NextApiResponse } from 'next';
-import { prisma } from '../../../../lib/prisma';
+import { z } from 'zod';
 import { requireAuth } from '../../../../lib/auth';
+import {
+  changeMaintenance,
+  maintenanceStatus,
+  sendMaintenanceError,
+} from '../../../../lib/maintenance';
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  return requireAuth(async (req, res, user) => {
-    if (req.method !== 'PATCH') {
-      return res.status(405).json({ message: 'Method Not Allowed' });
-    }
-    if (user.role !== 'FLEET_MANAGER' && user.role !== 'ADMIN') {
-      return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
-    }
+const bodySchema = z.object({ status: maintenanceStatus });
 
-    try {
-      const { id } = req.query;
-      const { status } = req.body;
+export default requireAuth(async (req, res, user) => {
+  if (req.method !== 'PATCH') {
+    res.setHeader('Allow', 'PATCH');
+    return res.status(405).json({ message: 'Method Not Allowed' });
+  }
+  if (!['FLEET_MANAGER', 'ADMIN'].includes(user.role)) {
+    return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
+  }
+  const { id } = req.query;
+  const parsed = bodySchema.safeParse(req.body);
+  if (typeof id !== 'string' || !parsed.success) {
+    return res.status(400).json({ message: 'Invalid maintenance log or status' });
+  }
 
-      const logId = id as string;
-      const log = await prisma.maintenanceLog.findUnique({
-        where: { id: logId },
-        include: { vehicle: true },
-      });
-      if (!log) return res.status(404).json({ message: 'Maintenance log not found' });
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const tx: any[] = [prisma.maintenanceLog.update({ where: { id: logId }, data: { status } })];
-
-      if (status === 'IN_PROGRESS') {
-        tx.push(
-          prisma.vehicle.update({ where: { id: log.vehicleId }, data: { status: 'IN_SHOP' } })
-        );
-      } else if (status === 'COMPLETED' && log.vehicle.status !== 'RETIRED') {
-        tx.push(
-          prisma.vehicle.update({ where: { id: log.vehicleId }, data: { status: 'AVAILABLE' } })
-        );
-      }
-
-      await prisma.$transaction(tx);
-
-      return res.status(200).json({ message: 'Maintenance status updated successfully' });
-    } catch (error) {
-      console.error('Maintenance status update error:', error);
-      return res.status(500).json({ message: 'Internal server error' });
-    }
-  })(req, res);
-}
+  try {
+    const log = await changeMaintenance(id, parsed.data.status);
+    if (!log) return res.status(404).json({ message: 'Maintenance log not found' });
+    return res.status(200).json({ message: 'Maintenance status updated' });
+  } catch (error) {
+    return sendMaintenanceError(res, error);
+  }
+});

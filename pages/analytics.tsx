@@ -1,15 +1,11 @@
+import { RequestError } from '@/components/ui/request-error';
+import { FinanceTrend } from '@/components/finance-trend';
+import type { DashboardMetrics } from '@/lib/operations-types';
+import { fetchJson } from '@/lib/api-client';
 import React from 'react';
 import Head from 'next/head';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  ResponsiveContainer,
-} from 'recharts';
+
 import { buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -22,35 +18,32 @@ import { Download, TrendingUp, Activity, DollarSign, Percent } from 'lucide-reac
 import useSWR from 'swr';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    (res) => res.json()
-  );
-
 export default function Analytics() {
-  const { data: reportsData, isLoading: reportsLoading } = useSWR('/api/reports', fetcher);
-  const { data: dashboard, isLoading: dashLoading } = useSWR('/api/dashboard', fetcher);
+  const {
+    data: reportsData,
+    isLoading: reportsLoading,
+    error: reportError,
+    mutate: refreshReports,
+  } = useSWR('/api/reports', fetchJson);
+  const {
+    data: dashboard,
+    isLoading: dashLoading,
+    error: metricsError,
+    mutate: refreshMetrics,
+  } = useSWR<DashboardMetrics>('/api/dashboard', fetchJson);
 
   const reports = Array.isArray(reportsData) ? reportsData : [];
 
+  const reportsWithRoi = reports.filter((report) => report.roi !== null);
   const avgRoi =
-    reports.length > 0
+    reportsWithRoi.length > 0
       ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        reports.reduce((acc: number, r: any) => acc + (r.roi || 0), 0) / reports.length
+        reportsWithRoi.reduce((acc: number, r: any) => acc + r.roi, 0) / reportsWithRoi.length
       : 0;
 
   const topCostliestVehicles = [...reports]
     .sort((a, b) => (b.operationalCost || 0) - (a.operationalCost || 0))
     .slice(0, 5);
-
-  const monthlyRevenueData = [
-    { name: 'Jan', revenue: 45000, cost: 32000 },
-    { name: 'Feb', revenue: 52000, cost: 34000 },
-    { name: 'Mar', revenue: 48000, cost: 31000 },
-    { name: 'Apr', revenue: 61000, cost: 38000 },
-    { name: 'May', revenue: 59000, cost: 36000 },
-    { name: 'Jun', revenue: 65000, cost: 34070 },
-  ];
 
   const handleExportCSV = () => {
     if (!reports.length) return;
@@ -115,7 +108,7 @@ export default function Analytics() {
         `₹${r.maintenanceCost || 0}`,
         `₹${r.operationalCost || 0}`,
         `₹${r.revenue || 0}`,
-        `${r.roi || 0}%`,
+        `${r.roi ?? '—'}%`,
       ]),
     });
   };
@@ -131,6 +124,12 @@ export default function Analytics() {
 
       <div className="flex-1 space-y-8 p-1 sm:p-4">
         {/* Classy Header */}
+        {(reportError || metricsError) && (
+          <RequestError
+            message="Could not load all analytics data."
+            retry={() => void Promise.all([refreshReports(), refreshMetrics()])}
+          />
+        )}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border/60">
           <div className="space-y-1.5">
             <h1 className="text-3xl font-bold tracking-tight">Reports & Analytics</h1>
@@ -223,78 +222,7 @@ export default function Analytics() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          <Card className={`col-span-2 ${bentoCardStyle}`}>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Monthly Revenue</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={monthlyRevenueData}
-                    margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient id="colorRevenueAnalytics" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#E54B4B" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#E54B4B" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="colorCostAnalytics" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#94a3b8" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#94a3b8" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="var(--border)"
-                      opacity={0.5}
-                    />
-                    <XAxis
-                      dataKey="name"
-                      stroke="#888888"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                      dy={10}
-                    />
-                    <YAxis
-                      stroke="#888888"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(val) => `₹${val / 1000}k`}
-                      dx={-10}
-                    />
-                    <RechartsTooltip
-                      contentStyle={{
-                        borderRadius: '8px',
-                        border: '1px solid var(--border)',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                      }}
-                      formatter={(val) => `₹${(val as number).toLocaleString()}`}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="revenue"
-                      stroke="#E54B4B"
-                      strokeWidth={2}
-                      fillOpacity={1}
-                      fill="url(#colorRevenueAnalytics)"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="cost"
-                      stroke="#94a3b8"
-                      strokeWidth={2}
-                      fillOpacity={1}
-                      fill="url(#colorCostAnalytics)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <FinanceTrend period="months" />
 
           <Card className={bentoCardStyle}>
             <CardHeader>

@@ -24,6 +24,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       try {
         const data = req.body;
+        if (data?.status === 'ON_TRIP') {
+          return res.status(400).json({ message: 'Dispatch a trip to set a vehicle to On trip' });
+        }
         // Validate registration format (Indian)
         const regRegex = /^[A-Z]{2}[0-9]{2}[A-Z]{1,2}[0-9]{4}$/i;
         if (!regRegex.test(data.registration.replace(/\s+/g, ''))) {

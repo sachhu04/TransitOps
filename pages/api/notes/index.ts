@@ -17,13 +17,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     } else if (req.method === 'POST') {
       try {
-        const { content } = req.body;
-        if (!content) return res.status(400).json({ message: 'Content is required' });
+        const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+        if (!content || content.length > 1000) {
+          return res.status(400).json({ message: 'Enter a note between 1 and 1000 characters' });
+        }
 
         const note = await prisma.shiftNote.create({
           data: {
             content,
-            authorName: user.email.split('@')[0],
+            authorName: user.name,
           },
         });
         return res.status(201).json(note);

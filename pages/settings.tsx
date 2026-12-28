@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
+import type { SessionUser } from '@/lib/auth';
+import useSWR from 'swr';
 import Head from 'next/head';
-import { Save } from 'lucide-react';
+import { roleLabel } from '@/components/layout/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,49 +16,22 @@ import {
 } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 
 export default function Settings() {
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [teamUsers, setTeamUsers] = useState<any[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [invitations, setInvitations] = useState<any[]>([]);
-
-  const fetchUsers = async () => {
-    try {
-      const res = await fetch('/api/users', {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setTeamUsers(data.users || []);
-        setInvitations(data.invitations || []);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        const parsed = JSON.parse(storedUser);
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(parsed);
-        if (parsed.role === 'ADMIN') {
-          fetchUsers();
-        }
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {
-        console.error('Failed to parse user from local storage');
-      }
-    }
-  }, []);
+  const user = useSessionUser();
+  const {
+    data: team,
+    mutate: fetchUsers,
+    error: teamError,
+    isLoading: teamLoading,
+  } = useSWR<{
+    users: SessionUser[];
+    invitations: (SessionUser & { expiresAt: string })[];
+  }>(user.role === 'ADMIN' ? '/api/users' : null, fetchJson);
+  const teamUsers = team?.users ?? [];
+  const invitations = team?.invitations ?? [];
 
   const bentoCardStyle =
     'group hover:border-border/80 transition-all duration-300 hover:shadow-md flex flex-col';
@@ -72,115 +48,40 @@ export default function Settings() {
           <div className="space-y-1.5">
             <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
             <p className="text-sm text-muted-foreground">
-              Manage your account settings and preferences.
+              View your account details and manage team access.
             </p>
           </div>
         </div>
 
         <Tabs defaultValue="general" className="space-y-6">
           <TabsList>
-            <TabsTrigger value="general">General</TabsTrigger>
-            <TabsTrigger value="notifications">Notifications</TabsTrigger>
+            <TabsTrigger value="general">Account</TabsTrigger>
             {user?.role === 'ADMIN' && <TabsTrigger value="team">Team Management</TabsTrigger>}
           </TabsList>
 
-          <TabsContent value="general" className="space-y-6">
-            <Card className={bentoCardStyle}>
+          <TabsContent value="general">
+            <Card className="max-w-xl">
               <CardHeader>
-                <CardTitle>Company Information</CardTitle>
+                <CardTitle>Your account</CardTitle>
                 <CardDescription>
-                  Update your company details and primary depot location.
+                  Contact your administrator to change your account details.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="companyName">Company Name</Label>
-                    <Input id="companyName" defaultValue="TransitOps Logistics Inc." />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="taxId">Tax ID / EIN</Label>
-                    <Input id="taxId" defaultValue="XX-XXXXXXX" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="address">Primary Depot Address</Label>
-                  <Input id="address" defaultValue="100 Logistics Way, Chicago, IL 60601" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className={bentoCardStyle}>
-              <CardHeader>
-                <CardTitle>Preferences</CardTitle>
-                <CardDescription>Configure regional and measurement units.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
+              <CardContent>
+                <dl className="grid gap-4 text-sm sm:grid-cols-2">
                   <div>
-                    <Label>Distance Unit</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Use kilometers across the platform.
-                    </p>
+                    <dt className="text-muted-foreground">Name</dt>
+                    <dd className="mt-1 font-medium">{user.name}</dd>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="font-normal">km</Label>
-                    <Switch />
-                    <Label className="font-normal text-muted-foreground">mi</Label>
-                  </div>
-                </div>
-                <Separator />
-                <div className="flex items-center justify-between">
                   <div>
-                    <Label>Currency</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Default currency for all financial records.
-                    </p>
+                    <dt className="text-muted-foreground">Assigned role</dt>
+                    <dd className="mt-1 font-medium">{roleLabel(user.role)}</dd>
                   </div>
-                  <select className="flex h-10 w-[120px] items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-                    <option value="inr">INR (₹)</option>
-                    <option value="usd">USD ($)</option>
-                    <option value="eur">EUR (€)</option>
-                    <option value="gbp">GBP (£)</option>
-                  </select>
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="flex justify-end">
-              <Button>
-                <Save className="mr-2 h-4 w-4" /> Save Changes
-              </Button>
-            </div>
-          </TabsContent>
-          <TabsContent value="notifications" className="space-y-6">
-            <Card className={bentoCardStyle}>
-              <CardHeader>
-                <CardTitle>Email Notifications</CardTitle>
-                <CardDescription>
-                  Choose what updates you want to receive via email.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label>Dispatch Alerts</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Receive an email when a trip is dispatched or delayed.
-                    </p>
+                  <div className="sm:col-span-2">
+                    <dt className="text-muted-foreground">Email</dt>
+                    <dd className="mt-1 break-all font-medium">{user.email}</dd>
                   </div>
-                  <Switch defaultChecked />
-                </div>
-                <Separator />
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label>Maintenance Reminders</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Get notified when vehicles are due for service.
-                    </p>
-                  </div>
-                  <Switch defaultChecked />
-                </div>
+                </dl>
               </CardContent>
             </Card>
           </TabsContent>
@@ -209,7 +110,6 @@ export default function Settings() {
                           method: 'POST',
                           headers: {
                             'Content-Type': 'application/json',
-                            Authorization: `Bearer ${localStorage.getItem('token')}`,
                           },
                           body: JSON.stringify({ name, email, role }),
                         });
@@ -280,8 +180,21 @@ export default function Settings() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                      {teamUsers.map((u: any) => (
+                      {teamError && (
+                        <TableRow>
+                          <TableCell colSpan={4} role="alert">
+                            Could not load team members.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {teamLoading && (
+                        <TableRow>
+                          <TableCell colSpan={4} role="status">
+                            Loading team members…
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {teamUsers.map((u) => (
                         <TableRow key={u.id}>
                           <TableCell className="font-medium">{u.name}</TableCell>
                           <TableCell>{u.email}</TableCell>
@@ -297,7 +210,6 @@ export default function Settings() {
                                       method: 'DELETE',
                                       headers: {
                                         'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${localStorage.getItem('token')}`,
                                       },
                                       body: JSON.stringify({ id: u.id }),
                                     });
@@ -344,8 +256,7 @@ export default function Settings() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                        {invitations.map((inv: any) => (
+                        {invitations.map((inv) => (
                           <TableRow key={inv.id}>
                             <TableCell className="font-medium">{inv.name}</TableCell>
                             <TableCell>{inv.email}</TableCell>

@@ -1,3 +1,4 @@
+import { accountLink, escapeHtml, hashLinkToken } from '@/lib/account-links';
 import { NextApiRequest, NextApiResponse } from 'next';
 import { prisma } from '../../../lib/prisma';
 import { requireAuth } from '../../../lib/auth';
@@ -35,7 +36,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       const rawToken = crypto.randomBytes(32).toString('hex');
-      const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const inviteLink = accountLink('/setup-account', rawToken);
+      const hashedToken = hashLinkToken(rawToken);
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
       await prisma.invitation.upsert({
@@ -57,17 +59,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         },
       });
 
-      // Construct magic link
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `http://${req.headers.host}`;
-      const inviteLink = `${baseUrl}/setup-account?token=${rawToken}`;
-
       // Send email
       const { success, error } = await sendEmail({
         to: email,
         subject: 'Welcome to TransitOps - Account Invitation',
         html: `
           <h1>Welcome to TransitOps</h1>
-          <p>Hi ${name},</p>
+          <p>Hi ${escapeHtml(name)},</p>
           <p>You have been invited to join TransitOps as a <strong>${role}</strong>.</p>
           <p>Please click the link below to set up your password and access your account:</p>
           <a href="${inviteLink}" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: #fff; text-decoration: none; border-radius: 5px;">Set Up Account</a>
@@ -76,7 +74,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
 
       if (!success) {
-        console.error('Nodemailer error:', error);
+        console.error('Account email failed:', error);
         return res.status(500).json({ message: 'Failed to send invitation email' });
       }
 

@@ -9,10 +9,10 @@ const createDriverSchema = z.object({
     .string()
     .regex(/^[A-Z]{2}[0-9]{2} ?[0-9]{11}$/i, 'Invalid Indian Driving License format'),
   licenseCategory: z.string().min(1, 'License Category is required'),
-  licenseExpiry: z.string().or(z.date()),
+  licenseExpiry: z.iso.date(),
   contactNumber: z.string().regex(/^(?:\+91)?[6-9]\d{9}$/, 'Invalid Indian mobile number'),
   safetyScore: z.number().min(0).max(100).optional().default(100),
-  status: z.enum(['AVAILABLE', 'ON_TRIP', 'OFF_DUTY', 'SUSPENDED']).optional().default('AVAILABLE'),
+  status: z.enum(['AVAILABLE', 'OFF_DUTY', 'SUSPENDED']).optional().default('AVAILABLE'),
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

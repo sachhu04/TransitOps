@@ -1,3 +1,7 @@
+import { RequestError } from '@/components/ui/request-error';
+import type { DashboardMetrics, DriverRecord } from '@/lib/operations-types';
+import { useSessionUser } from '@/components/auth/SessionGate';
+import { fetchJson } from '@/lib/api-client';
 import React, { useState } from 'react';
 import Head from 'next/head';
 import { Plus, Search, MoreVertical, ShieldAlert, Filter, Download } from 'lucide-react';
@@ -42,42 +46,22 @@ import {
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const fetcher = (url: string) =>
-  fetch(url, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }).then(
-    async (res) => {
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || 'An error occurred');
-      }
-      return res.json();
-    }
-  );
-
 export default function Drivers() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
-
-  React.useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setUser(JSON.parse(storedUser));
-        // eslint-disable-next-line unused-imports/no-unused-vars
-      } catch (e) {}
-    }
-  }, []);
+  const user = useSessionUser();
 
   const canAddDriver = user?.role === 'ADMIN' || user?.role === 'FLEET_MANAGER';
   const canEditDriver =
     user?.role === 'ADMIN' || user?.role === 'FLEET_MANAGER' || user?.role === 'SAFETY_OFFICER';
 
   const queryUrl = `/api/drivers?search=${encodeURIComponent(search)}&status=${statusFilter}&sort=${sortBy}`;
-  // eslint-disable-next-line unused-imports/no-unused-vars
-  const { data: drivers, mutate, error, isLoading } = useSWR(queryUrl, fetcher);
-  const { data: dashboardData, isLoading: dashLoading } = useSWR('/api/dashboard', fetcher);
+  const { data: drivers, mutate, error, isLoading } = useSWR<DriverRecord[]>(queryUrl, fetchJson);
+  const { data: dashboardData, isLoading: dashLoading } = useSWR<DashboardMetrics>(
+    '/api/dashboard',
+    fetchJson
+  );
   const displayDrivers = Array.isArray(drivers) ? drivers : [];
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -140,7 +124,6 @@ export default function Drivers() {
         method,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(formData),
       });
@@ -172,7 +155,6 @@ export default function Drivers() {
     try {
       const res = await fetch(`/api/drivers/${selectedDriver.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
 
       const data = await res.json();
@@ -198,12 +180,11 @@ export default function Drivers() {
       filename: 'driver_directory.pdf',
       orientation: 'landscape',
       headers: ['Name', 'Contact', 'License No.', 'Category', 'Safety Score', 'Status'],
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: drivers.map((d: any) => [
+      data: drivers.map((d) => [
         d.name,
-        d.contactNumber,
+        d.contactNumber ?? '',
         d.licenseNumber,
-        d.licenseCategory,
+        d.licenseCategory ?? '',
         String(d.safetyScore),
         d.status,
       ]),
@@ -340,7 +321,6 @@ export default function Drivers() {
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-                              <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
                               <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
                               <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
                             </SelectContent>
@@ -472,7 +452,9 @@ export default function Drivers() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {isLoading ? (
+          {error ? (
+            <RequestError message="Could not load drivers." retry={() => void mutate()} />
+          ) : isLoading ? (
             Array(6)
               .fill(0)
               .map((_, i) => (
@@ -703,7 +685,9 @@ export default function Drivers() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="AVAILABLE">AVAILABLE</SelectItem>
-                      <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
+                      {selectedDriver?.status === 'ON_TRIP' && (
+                        <SelectItem value="ON_TRIP">ON_TRIP</SelectItem>
+                      )}
                       <SelectItem value="OFF_DUTY">OFF_DUTY</SelectItem>
                       <SelectItem value="SUSPENDED">SUSPENDED</SelectItem>
                     </SelectContent>

@@ -1,40 +1,40 @@
 import '@/styles/globals.css';
 import type { AppProps } from 'next/app';
-import { Space_Grotesk } from 'next/font/google';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import Layout from '@/components/layout/Layout';
-
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-sans' });
+import SessionGate from '@/components/auth/SessionGate';
+import { SWRConfig } from 'swr';
 
 import { ThemeProvider } from 'next-themes';
 
+const sessionCache = { provider: () => new Map() };
+
 export default function App({ Component, pageProps, router }: AppProps) {
   // Do not use the layout for authentication pages
-  const isAuthPage = ['/login', '/forgot-password', '/reset-password', '/setup-account'].includes(
-    router.pathname
-  );
+  const isPublicPage = [
+    '/',
+    '/404',
+    '/login',
+    '/forgot-password',
+    '/reset-password',
+    '/setup-account',
+  ].includes(router.pathname);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="light" disableTransitionOnChange>
-      <style jsx global>{`
-        :root {
-          --font-sans: ${spaceGrotesk.style.fontFamily};
-        }
-        body {
-          font-family: var(--font-sans), sans-serif;
-        }
-      `}</style>
-      <div
-        className={`${spaceGrotesk.variable} ${spaceGrotesk.className} min-h-screen font-sans antialiased text-foreground`}
-      >
+      <div className="min-h-screen font-sans antialiased text-foreground">
         <TooltipProvider>
-          {isAuthPage ? (
+          {isPublicPage ? (
             <Component {...pageProps} />
           ) : (
-            <Layout>
-              <Component {...pageProps} />
-            </Layout>
+            <SWRConfig value={sessionCache}>
+              <SessionGate>
+                <Layout>
+                  <Component {...pageProps} />
+                </Layout>
+              </SessionGate>
+            </SWRConfig>
           )}
           <Toaster />
         </TooltipProvider>

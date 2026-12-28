@@ -1,50 +1,33 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { z } from 'zod';
+import { accountPasswordSchema } from '../lib/account-links';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = 'admin@transitops.in';
-  const password = 'password123';
-  const name = 'Super Admin';
-  const role = 'ADMIN';
-
-  const existingAdmin = await prisma.user.findUnique({ where: { email } });
-
-  if (existingAdmin) {
-    console.log(`Admin user already exists with email: ${email}`);
-    // Optionally update password if needed
-    const hashedPassword = await bcrypt.hash(password, 10);
-    await prisma.user.update({
-      where: { email },
-      data: { password: hashedPassword, role },
-    });
-    console.log(`Updated admin password to: ${password}`);
+  const email = z.email().parse(process.env.TRANSITOPS_ADMIN_EMAIL);
+  const password = accountPasswordSchema.parse(process.env.TRANSITOPS_ADMIN_PASSWORD);
+  const existing = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+  if (existing) {
+    if (existing.role !== 'ADMIN') throw new Error('This email belongs to a non-admin account');
+    console.log('The admin account already exists.');
     return;
   }
-
-  const hashedPassword = await bcrypt.hash(password, 10);
-
-  const admin = await prisma.user.create({
+  await prisma.user.create({
     data: {
       email,
-      name,
-      password: hashedPassword,
-      role,
+      name: 'TransitOps Admin',
+      role: 'ADMIN',
+      password: await bcrypt.hash(password, 10),
     },
   });
-
-  console.log(`Created admin user successfully:`);
-  console.log(`Email: ${admin.email}`);
-  console.log(`Password: ${password}`);
-  console.log(`Role: ${admin.role}`);
+  console.log('Admin account created.');
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
+  .catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : 'Could not create admin');
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());
