@@ -16,7 +16,7 @@
     "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "seed": "prisma db seed",
     "postinstall": "prisma generate",
-    "admin:create": "tsx --env-file=.env scripts/seed-admin.ts"
+    "admin:create": "tsx --env-file-if-exists=.env scripts/seed-admin.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
