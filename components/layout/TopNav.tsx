@@ -1,8 +1,9 @@
-import { type RefObject } from 'react';
+import { useState, type RefObject } from 'react';
+import Link from 'next/link';
 import { Menu, Bell } from 'lucide-react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ModeToggle } from '@/components/mode-toggle';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CommandMenu } from '@/components/ui/command-menu';
@@ -20,6 +21,7 @@ export default function TopNav({
   menuOpen: boolean;
   onMenuClick: () => void;
 }) {
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const {
     data: notifications = [],
     error,
@@ -70,7 +72,7 @@ export default function TopNav({
         <CommandMenu />
       </div>
       <div className="flex items-center gap-2">
-        <Popover>
+        <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
           <PopoverTrigger
             render={
               <Button
@@ -108,17 +110,23 @@ export default function TopNav({
                   >
                     <h3 className="text-sm font-medium">{notification.title}</h3>
                     <p className="text-sm text-muted-foreground">{notification.description}</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void resolve(notification.id)}
-                    >
-                      {notification.id.startsWith('driver-')
-                        ? 'Renew'
-                        : notification.id.startsWith('vehicle-')
-                          ? 'Mark available'
-                          : 'Dismiss'}
-                    </Button>
+                    {notification.id.startsWith('driver-') ? (
+                      <Link
+                        href="/drivers"
+                        className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                        onClick={() => setNotificationsOpen(false)}
+                      >
+                        Review driver records
+                      </Link>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void resolve(notification.id)}
+                      >
+                        {notification.id.startsWith('vehicle-') ? 'Mark available' : 'Dismiss'}
+                      </Button>
+                    )}
                   </div>
                 ))
               )}

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '@/lib/auth';
+import type { NextApiRequest, NextApiResponse } from 'next';
 
 const databaseUrl = process.env.TRANSITOPS_TEST_DATABASE_URL;
 if (databaseUrl && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(databaseUrl).hostname)) {
@@ -139,5 +140,35 @@ describe.skipIf(!db)('trip transactions in PostgreSQL', () => {
     expect(await db!.vehicle.findUnique({ where: { id: vehicleId } })).toMatchObject({
       status: 'AVAILABLE',
     });
+  });
+  it('keeps an expired license ineligible for dispatch after a reminder action', async () => {
+    const { generateToken } = await import('@/lib/auth');
+    const { default: resolveNotification } = await import('@/pages/api/notifications/resolve');
+    const response = { status: vi.fn().mockReturnThis(), json: vi.fn(), setHeader: vi.fn() };
+    const licenseExpiry = new Date('2020-01-01');
+    await db!.driver.update({ where: { id: driverId }, data: { licenseExpiry } });
+    const admin = await db!.user.create({
+      data: { name: 'Integration admin', email: `${tag}@example.invalid`, role: 'ADMIN' },
+    });
+    vi.stubEnv('JWT_SECRET', 'local-integration-test-session-signing-key');
+    try {
+      await resolveNotification(
+        {
+          method: 'POST',
+          headers: {},
+          cookies: { token: generateToken(admin.id, 60, admin.sessionVersion) },
+          body: { notificationId: `driver-${driverId}` },
+        } as unknown as NextApiRequest,
+        response as unknown as NextApiResponse
+      );
+      expect(response.status).toHaveBeenCalledWith(400);
+      expect(await db!.driver.findUnique({ where: { id: driverId } })).toMatchObject({
+        licenseExpiry,
+      });
+      await expect(service.dispatchTrip(tripInput(), user)).rejects.toMatchObject({ status: 409 });
+    } finally {
+      vi.unstubAllEnvs();
+      await db!.user.delete({ where: { id: admin.id } });
+    }
   });
 });
